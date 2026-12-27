@@ -322,6 +322,8 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
      * @param type sorting type
      */
     public void sortApps(final int type) {
+        // save it here, not in the task: recreate() may read it before the task has run
+        DbUtils.setAppsSortsType(type);
         new SortTask(mStore, mHomeLayout).execute(type, DbUtils.getAppSortReverseOrder() ? 1 : 0);
     }
 
