@@ -519,14 +519,8 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
     //reset the app color to default color;
     private void resetAppColor(String activityName) {
         DbUtils.removeColor(activityName);
-        boolean sortNeeded = (DbUtils.getSortsTypes() == SORT_BY_COLOR);
-        addAppAfterReset(activityName, sortNeeded);
-    }
-
-    //  add a new app: generally called after reset
-    private void addAppAfterReset(String activityName, boolean sortNeeded) {
-        if (mStore.reset(activityName) && sortNeeded) {
-            sortApps(DbUtils.getSortsTypes());
+        if (mStore.resetColor(activityName) && DbUtils.getSortsTypes() == SORT_BY_COLOR) {
+            sortApps(SORT_BY_COLOR);
         }
     }
 
@@ -566,7 +560,9 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
         DbUtils.removeAppName(activityName);
         DbUtils.removeColor(activityName);
         DbUtils.removeSize(activityName);
-        addAppAfterReset(activityName, true);
+        if (mStore.reset(activityName)) {
+            sortApps(DbUtils.getSortsTypes());
+        }
     }
 
     private void showAppInfo(String activityName) {

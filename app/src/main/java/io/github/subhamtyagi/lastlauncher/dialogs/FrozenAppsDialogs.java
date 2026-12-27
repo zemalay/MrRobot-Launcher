@@ -40,6 +40,7 @@ public class FrozenAppsDialogs extends Dialog {
     private final List<Apps> mAppsList;
     private final Context context;
     ArrayList<Apps> frozenApps = new ArrayList<>();
+    private UniversalAdapter adapter;
     private ListView listView;
 
     public FrozenAppsDialogs(Context context, List<Apps> appsList) {
@@ -55,7 +56,7 @@ public class FrozenAppsDialogs extends Dialog {
         setContentView(R.layout.dialog_hidden_apps);
         listView = findViewById(R.id.hidden_app_list);
 
-        UniversalAdapter adapter = new UniversalAdapter(context, frozenApps);
+        adapter = new UniversalAdapter(context, frozenApps);
         listView.setAdapter(adapter);
 
         adapter.setOnClickListener(this::confirmationAndRemove);
@@ -76,7 +77,7 @@ public class FrozenAppsDialogs extends Dialog {
 
             if (menuItem.getItemId() == R.id.menu_remove_this) {
                 apps.setFreeze(false);
-                updateFrozenList();
+                if (updateFrozenList() == 0) dismiss();
             }
             return true;
 
@@ -86,6 +87,7 @@ public class FrozenAppsDialogs extends Dialog {
     }
 
     public int updateFrozenList() {
+        frozenApps.clear();
         synchronized (mAppsList) {
             // only show frozen app
             for (Apps apps : mAppsList) {
@@ -94,6 +96,8 @@ public class FrozenAppsDialogs extends Dialog {
                 }
             }
         }
+        // null until the dialog is shown
+        if (adapter != null) adapter.notifyDataSetChanged();
         return frozenApps.size();
     }
 

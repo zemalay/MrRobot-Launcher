@@ -335,14 +335,45 @@ public class AppListStore {
             if (i < 0) return false;
 
             Apps old = apps.get(i);
-            int color = DbUtils.isRandomColor()
-                    ? Utils.generateColorFromString(activityName)
-                    : DbUtils.getAppsColorDefault();
-            String appName = DbUtils.getAppName(activityName, DbUtils.getAppOriginalName(activityName, ""));
-            apps.set(i, new Apps(old.isShortcut(), activityName, appName, views.create(), color, DEFAULT_TEXT_SIZE_NORMAL_APPS,
+            String activity = activityName;
+            String appName;
+            if (old.isShortcut()) {
+                // Apps hashes the uri itself, and the DB has no original name for shortcuts
+                activity = old.getTextView().getUri();
+                appName = old.getAppName();
+            } else {
+                appName = DbUtils.getAppName(activityName, DbUtils.getAppOriginalName(activityName, ""));
+            }
+            apps.set(i, new Apps(old.isShortcut(), activity, appName, views.create(), defaultColor(activityName), DEFAULT_TEXT_SIZE_NORMAL_APPS,
                     old.isHidden(), old.isSizeFrozen(), DbUtils.getOpeningCounts(activityName), old.getUpdateTime()));
             return true;
         }
+    }
+
+    /**
+     * Gives the entry its default color. Keeps its view, so the change shows without a redraw.
+     *
+     * @return true if the app was found
+     */
+    public boolean resetColor(String activityName) {
+        synchronized (apps) {
+            Apps app = find(activityName);
+            if (app == null) return false;
+
+            int color = defaultColor(activityName);
+            app.setColor(color);
+            if (color == DbUtils.NULL_TEXT_COLOR) {
+                // no default set: only a new view knows the theme's text color
+                app.getTextView().setTextColor(views.create().getCurrentTextColor());
+            }
+            return true;
+        }
+    }
+
+    private static int defaultColor(String activityName) {
+        return DbUtils.isRandomColor()
+                ? Utils.generateColorFromString(activityName)
+                : DbUtils.getAppsColorDefault();
     }
 
     /**
