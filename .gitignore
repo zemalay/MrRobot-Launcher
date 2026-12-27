@@ -99,4 +99,7 @@ fastlane/readme.md
 #todo file
 todo.txt
 
-
+# graphify: share only the report and the graph page
+graphify-out/*
+!graphify-out/GRAPH_REPORT.md
+!graphify-out/graph.html
