@@ -43,6 +43,7 @@ public class HiddenAppsDialogs extends Dialog {
     private final List<Apps> mAppsList;
     private final Context context;
     ArrayList<Apps> hiddenApps = new ArrayList<>();
+    private UniversalAdapter adapter;
 
     public HiddenAppsDialogs(Context context, List<Apps> appsList) {
         super(context);
@@ -57,7 +58,7 @@ public class HiddenAppsDialogs extends Dialog {
         setContentView(R.layout.dialog_hidden_apps);
         ListView listView = findViewById(R.id.hidden_app_list);
 
-        UniversalAdapter adapter = new UniversalAdapter(context, hiddenApps);
+        adapter = new UniversalAdapter(context, hiddenApps);
         listView.setAdapter(adapter);
         adapter.setOnClickListener(this::confirmationAndRemove);
 
@@ -79,7 +80,7 @@ public class HiddenAppsDialogs extends Dialog {
 
             if (menuItem.getItemId() == R.id.menu_remove_this) {
                 apps.setAppHidden(false);
-                updateHiddenList();
+                if (updateHiddenList() == 0) dismiss();
             } else if (menuItem.getItemId() == R.id.menu_run_this_app) {
                 if (!apps.isShortcut()) {
                     String[] strings = apps.getActivityName().split("/");
@@ -100,6 +101,7 @@ public class HiddenAppsDialogs extends Dialog {
 
 
     public int updateHiddenList() {
+        hiddenApps.clear();
         synchronized (mAppsList) {
             for (Apps apps : mAppsList) {
                 if (apps.isHidden()) {
@@ -108,6 +110,8 @@ public class HiddenAppsDialogs extends Dialog {
             }
         }
         Collections.sort(hiddenApps, (o1, o2) -> o1.getAppName().compareToIgnoreCase(o2.getAppName()));
+        // null until the dialog is shown
+        if (adapter != null) adapter.notifyDataSetChanged();
         return hiddenApps.size();
     }
 
