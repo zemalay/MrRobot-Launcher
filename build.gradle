@@ -3,7 +3,7 @@
 buildscript {
     repositories {
         google()
-        jcenter()
+        mavenCentral()
     }
     dependencies {
          classpath 'com.android.tools.build:gradle:4.2.1'
@@ -17,7 +17,13 @@ buildscript {
 allprojects {
     repositories {
         google()
-        jcenter()
+        mavenCentral()
         maven { url 'https://jitpack.io' }
+        // tinypinyin was only published to JCenter, which has shut down. Grails still hosts the original.
+        // exclusiveContent: nothing else is taken from this repo, and tinypinyin from nowhere else
+        exclusiveContent {
+            forRepository { maven { url 'https://repo.grails.org/grails/core' } }
+            filter { includeGroup 'com.github.promeg' }
+        }
     }
 }
