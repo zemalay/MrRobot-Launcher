@@ -30,8 +30,6 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -69,9 +67,7 @@ import java.io.InputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.ListIterator;
 import java.util.Locale;
 import java.util.Map;
 
@@ -82,14 +78,13 @@ import io.github.subhamtyagi.lastlauncher.dialogs.GlobalSettingsDialog;
 import io.github.subhamtyagi.lastlauncher.dialogs.HiddenAppsDialogs;
 import io.github.subhamtyagi.lastlauncher.dialogs.PaddingDialog;
 import io.github.subhamtyagi.lastlauncher.dialogs.RenameInputDialogs;
+import io.github.subhamtyagi.lastlauncher.model.AppListStore;
 import io.github.subhamtyagi.lastlauncher.model.Apps;
 import io.github.subhamtyagi.lastlauncher.model.Shortcut;
 import io.github.subhamtyagi.lastlauncher.utils.CrashUtils;
 import io.github.subhamtyagi.lastlauncher.utils.DbUtils;
 import io.github.subhamtyagi.lastlauncher.utils.Gestures;
-import io.github.subhamtyagi.lastlauncher.utils.PinYinSearchUtils;
 import io.github.subhamtyagi.lastlauncher.utils.ShortcutUtils;
-import io.github.subhamtyagi.lastlauncher.utils.Utils;
 import io.github.subhamtyagi.lastlauncher.views.textview.AppTextView;
 
 import static android.content.Intent.ACTION_PACKAGE_ADDED;
@@ -99,16 +94,10 @@ import static android.content.Intent.ACTION_PACKAGE_REPLACED;
 import static io.github.subhamtyagi.lastlauncher.utils.Constants.BACKUP_REQUEST;
 import static io.github.subhamtyagi.lastlauncher.utils.Constants.COLOR_SNIFFER_REQUEST;
 import static io.github.subhamtyagi.lastlauncher.utils.Constants.DEFAULT_COLOR_FOR_APPS;
-import static io.github.subhamtyagi.lastlauncher.utils.Constants.DEFAULT_TEXT_SIZE_NORMAL_APPS;
-import static io.github.subhamtyagi.lastlauncher.utils.Constants.DEFAULT_TEXT_SIZE_OFTEN_APPS;
 import static io.github.subhamtyagi.lastlauncher.utils.Constants.FONTS_REQUEST;
 import static io.github.subhamtyagi.lastlauncher.utils.Constants.RESTORE_REQUEST;
 import static io.github.subhamtyagi.lastlauncher.utils.Constants.SORT_BY_COLOR;
 import static io.github.subhamtyagi.lastlauncher.utils.Constants.SORT_BY_NAME;
-import static io.github.subhamtyagi.lastlauncher.utils.Constants.SORT_BY_OPENING_COUNTS;
-import static io.github.subhamtyagi.lastlauncher.utils.Constants.SORT_BY_RECENT_OPEN;
-import static io.github.subhamtyagi.lastlauncher.utils.Constants.SORT_BY_SIZE;
-import static io.github.subhamtyagi.lastlauncher.utils.Constants.SORT_BY_UPDATE_TIME;
 
 /**
  * --------------------------------------------------------------------------
@@ -136,13 +125,12 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
 
 
     //region Field declarations
-    public static List<Apps> mAppsList;
+    private AppListStore mStore;
+    private Locale mLocale;
     // home layout
     private static FlowLayout mHomeLayout;
     // when search bar appears this will be true and show search result
     private static boolean searching = false;
-    //todo: save this to db
-    private static int recentlyUsedCounter = 0;
     private final String TAG = "LauncherActivity";
     // broadcast receiver
     private BroadcastReceiver broadcastReceiverAppInstall;
@@ -158,11 +146,11 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
     private Gestures detector;
     private ShortcutUtils shortcutUtils;
 
-    private static final TextWatcher mTextWatcher= new TextWatcher() {
+    private final TextWatcher mTextWatcher= new TextWatcher() {
 
         @Override
         public void beforeTextChanged(CharSequence charSequence, int i, int i1, int i2) {
-            mSearchTask=new SearchTask();
+            mSearchTask=new SearchTask(mStore, mHomeLayout, mLocale);
         }
 
         @Override
@@ -227,6 +215,8 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
         }
         // set the fonts
         setFont();
+
+        mStore = new AppListStore(getPackageManager(), shortcutUtils, this::getCustomView);
 
         mHomeLayout = findViewById(R.id.home_layout);
         mHomeLayout.setOnLongClickListener(this);
@@ -312,167 +302,16 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
 
     }
 
+    /**
+     * @return the live app list; synchronize on it while iterating
+     */
+    public List<Apps> getApps() {
+        return mStore.getApps();
+    }
+
     public void loadApps() {
-        // get the apps installed on devices;
-        final Intent startupIntent = new Intent(Intent.ACTION_MAIN, null);
-        startupIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-
-        PackageManager pm = getPackageManager();
-        List<ResolveInfo> activities = pm.queryIntentActivities(startupIntent, 0);
-
-        // check whether our app list is already initialized if yes then clear this(when new app or shortcut installed)
-        if (mAppsList != null) {
-            mAppsList.clear();
-            mHomeLayout.removeAllViews();
-            mHomeLayout.removeAllViewsInLayout();
-        }
-
-        // shortcut or pwa counts
-        final int installedShortcut = shortcutUtils.getShortcutCounts();
-
-        // Log.d(TAG, "loadApps: install shortcut sizes::" + installedShortcut);
-        final int appsCount = activities.size();
-
-        mAppsList = Collections.synchronizedList(new ArrayList<>(appsCount + installedShortcut));
-
-        // get the most used apps
-        // a list of app that are popular on f-droid and some of my apps
-        List<String> oftenApps = Utils.getOftenAppsList();
-        List<String> coloredAppsList = Utils.getColoredAppsList();
-
-        String packageName, appName;
-        int color, textSize;
-        boolean hide;
-        // iterate over each app and initialize app list
-        for (ResolveInfo resolveInfo : activities) {
-
-            packageName = resolveInfo.activityInfo.packageName;
-            // activity name as com.example/com.example.MainActivity
-            String activity = packageName + "/" + resolveInfo.activityInfo.name;
-            /// save the app original name so that we can use this later e.g if user change
-            /// the app name then we have the name in DB
-            DbUtils.putAppOriginalName(activity, resolveInfo.loadLabel(pm).toString());
-            // check whether user set the custom app name for eg. long name to small name
-            appName = DbUtils.getAppName(activity, resolveInfo.loadLabel(pm).toString());
-            // is app is hidden by user
-            hide = DbUtils.isAppHidden(activity);
-            // get the app text size
-            textSize = DbUtils.getAppSize(activity);
-
-            // check if text size is null then set the size to default size
-            // size is null(-1) when user installed this app
-            if (textSize == DbUtils.NULL_TEXT_SIZE) {
-                if (oftenApps.contains(packageName)) {
-                    textSize = DEFAULT_TEXT_SIZE_OFTEN_APPS;
-                } else {
-                    textSize = DEFAULT_TEXT_SIZE_NORMAL_APPS;
-                }
-
-                /// DbUtils.putAppSize(activity, textSize);
-            }
-
-            // get app color
-            color = DbUtils.getAppColor(activity);
-
-            /*Drawable icon = null;
-            try {
-                icon = getPackageManager().getApplicationIcon(packageName);
-            } catch (PackageManager.NameNotFoundException e) {
-                e.printStackTrace();
-            }
-            color= Utils.getDominantColor(Utils.drawableToBitmap(icon));*/
-
-
-            // check for default color : set default colors if random color is not set
-            if (!DbUtils.isRandomColor() && color == DbUtils.NULL_TEXT_COLOR) {
-                color = DbUtils.getAppsColorDefault();
-                if (coloredAppsList.contains(packageName)) {
-                    color = Utils.getColor();
-                }
-
-            }
-            // whether app size is frozen
-            boolean freeze = DbUtils.isAppFrozen(activity);
-
-            // this is a separate implementation of ColorSniffer app
-            // if User set the color from external app like ColorSniffer
-            // then use that colors
-            if (BuildConfig.enableColorSniffer) {
-                if (DbUtils.isExternalSourceColor() && color == DbUtils.NULL_TEXT_COLOR) {
-                    color = DbUtils.getAppColorExternalSource(activity);
-                }
-            } else if (DbUtils.isRandomColor() && color == DbUtils.NULL_TEXT_COLOR) {
-                color = Utils.generateColorFromString(appName);
-            }
-
-
-            int openingCounts = DbUtils.getOpeningCounts(activity);
-
-            int updateTime;
-            try {
-                //ApplicationInfo appInfo = pm.getApplicationInfo(packageName, 0);
-                long time = pm.getPackageInfo(packageName, 0).lastUpdateTime;
-                time = time / 10000;
-                updateTime = (int) time;
-            } catch (PackageManager.NameNotFoundException e) {
-                e.printStackTrace();
-                updateTime = 0;
-            }
-            // save all and add this is to app list
-            mAppsList.add(new Apps(false, activity, appName, getCustomView(), color, textSize, hide, freeze, openingCounts, updateTime));
-
-        }
-
-        // now adds Shortcut
-        // shortcut are stored in DB, android doesn't store them
-
-        ArrayList<Shortcut> shortcuts = shortcutUtils.getAllShortcuts();
-        if (shortcuts != null) {
-            for (Shortcut s : shortcuts) {
-
-                // shortcut only have URI
-                String uri = s.getUri();
-                // shortcut name
-                String sName = s.getName();
-
-               /* if (uri.isEmpty()) {
-                    ++installedShortcut;
-                    continue;
-                }*/
-
-
-                // this is the unique code for each uri
-                // let store them in activity field app
-                // As we have to store some uniquely identified info in Db
-                // this be used as key as i have done for Each apps(see above)
-                // Usually URI sting is too long and so it will take more memory and storage
-                String sActivity = String.valueOf(Utils.hash(uri));
-
-                // get color and size for this shortcut
-                int sColor = DbUtils.getAppColor(sActivity);
-                int sSize = DbUtils.getAppSize(sActivity);
-
-                if (sSize == DbUtils.NULL_TEXT_SIZE) {
-                    sSize = DEFAULT_TEXT_SIZE_NORMAL_APPS;
-                }
-
-                if (sColor == DbUtils.NULL_TEXT_COLOR) {
-                    if (DbUtils.isRandomColor()) {
-                        sColor = Utils.generateColorFromString(sName);
-                    } else {
-                        sColor = DbUtils.getAppsColorDefault();
-                    }
-                }
-
-                boolean sFreeze = DbUtils.isAppFrozen(sActivity);
-                int sOpeningCount = DbUtils.getOpeningCounts(sActivity);
-
-                // add this shortcut to list
-                // currently shortcut hide is disabled
-                mAppsList.add(new Apps(true, uri, sName, getCustomView(), sColor, sSize, false, sFreeze, sOpeningCount, 0));
-
-            }
-        }
+        mHomeLayout.removeAllViews();
+        mStore.load();
 
         // now sort the app list
         // and display this
@@ -483,7 +322,7 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
      * @param type sorting type
      */
     public void sortApps(final int type) {
-        new SortTask().execute(type, DbUtils.getAppSortReverseOrder() ? 1 : 0);
+        new SortTask(mStore, mHomeLayout).execute(type, DbUtils.getAppSortReverseOrder() ? 1 : 0);
     }
 
     // the text view and set the various parameters
@@ -686,59 +525,19 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
 
     //  add a new app: generally called after reset
     private void addAppAfterReset(String activityName, boolean sortNeeded) {
-        synchronized (mAppsList) {
-            for (ListIterator<Apps> iterator = mAppsList.listIterator(); iterator.hasNext(); ) {
-                Apps app = iterator.next();
-                if (app.getActivityName().equalsIgnoreCase(activityName)) {
-                    iterator.remove();
-                    //now add new App
-                    int color;
-                    if (DbUtils.isRandomColor()) {
-                        color = Utils.generateColorFromString(activityName);
-                    } else {
-                        color = DbUtils.getAppsColorDefault();
-                    }
-                    String appOriginalName = DbUtils.getAppOriginalName(activityName, "");
-                    String appName = DbUtils.getAppName(activityName, appOriginalName);
-                    int openingCounts = DbUtils.getOpeningCounts(activityName);
-                    boolean hide = app.isHidden();
-                    boolean freezeSize = app.isSizeFrozen();
-                    int appUpdateTime = app.getUpdateTime();
-                    Apps newApp = new Apps(app.isShortcut(), activityName, appName, getCustomView(), color, DEFAULT_TEXT_SIZE_NORMAL_APPS, hide, freezeSize, openingCounts, appUpdateTime);
-
-                    //mAppsList.add(newApp);
-                    iterator.add(newApp);
-                    if (sortNeeded)
-                        sortApps(DbUtils.getSortsTypes());
-                    break;
-                }
-            }
+        if (mStore.reset(activityName) && sortNeeded) {
+            sortApps(DbUtils.getSortsTypes());
         }
     }
 
     // as method name suggest
     private void freezeAppSize(String activityName) {
-        boolean b = DbUtils.isAppFrozen(activityName);
-        synchronized (mAppsList) {
-            for (Apps apps : mAppsList) {
-                if (activityName.equalsIgnoreCase(apps.getActivityName())) {
-                    apps.setFreeze(!b);
-                }
-            }
-        }
-
+        mStore.toggleFreeze(activityName);
     }
 
     // as method name suggest
     private void hideApp(String activityName) {
-        synchronized (mAppsList) {
-            for (Apps apps : mAppsList) {
-                if (activityName.equalsIgnoreCase(apps.getActivityName())) {
-                    apps.setAppHidden(true);
-                }
-            }
-        }
-
+        mStore.hide(activityName);
     }
 
     // show the app rename Dialog
@@ -757,16 +556,8 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
 
     // this is called by RenameInput.class Dialog when user set the name and sort the apps
     public void onAppRenamed(String activityName, String appNewName) {
-        synchronized (mAppsList) {
-            for (Apps app : mAppsList) {
-                if (app.getActivityName().equalsIgnoreCase(activityName)) {
-                    app.setAppName(appNewName.trim());
-                    if (SORT_BY_NAME == DbUtils.getSortsTypes()) {
-                        sortApps(SORT_BY_NAME);
-                    }
-                    break;
-                }
-            }
+        if (mStore.rename(activityName, appNewName) && DbUtils.getSortsTypes() == SORT_BY_NAME) {
+            sortApps(SORT_BY_NAME);
         }
     }
 
@@ -800,13 +591,9 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
 
         int size = DbUtils.getAppSize(activityName);
         if (size == DbUtils.NULL_TEXT_SIZE) {
-            synchronized (mAppsList) {
-                for (Apps apps : mAppsList) {
-                    if (apps.getActivityName().equals(activityName)) {
-                        size = apps.getSize();
-                        break;
-                    }
-                }
+            Apps app = mStore.find(activityName);
+            if (app != null) {
+                size = app.getSize();
             }
         }
         dialogs = new ColorSizeDialog(this, activityName, color, view, size);
@@ -824,46 +611,9 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
 
     //TO1DO: multi thread check for memory leaks if any, or check any bad behaviour;
     private void appOpened(String activity) {
-        /* new Thread() {
-            @Override
-            public void run() {
-                super.run();*/
-        synchronized (mAppsList) {
-            for (Apps apps : mAppsList) {
-                if (apps.getActivityName().equalsIgnoreCase(activity)) {
-                    apps.increaseOpeningCounts();// save to Db that app is opened by user
-                    recentlyUsedCounter++;
-                    apps.setRecentUsedWeight(recentlyUsedCounter);
-
-                    if (DbUtils.getSortsTypes() == SORT_BY_OPENING_COUNTS) {
-                        int counter = apps.getOpeningCounts();
-                        if (counter % 5 == 0) {
-                            sortApps(SORT_BY_OPENING_COUNTS);
-                        }
-                    } else if (DbUtils.getSortsTypes() == SORT_BY_RECENT_OPEN) {
-                        sortApps(SORT_BY_RECENT_OPEN);
-                    }
-
-                    // increase the app view size if not frozen
-                    if (!DbUtils.isSizeFrozen() && !DbUtils.isAppFrozen(activity)) {
-                        int size = DbUtils.getAppSize(activity);
-                        size += 2;
-                        if (size > 90) {
-                            size = 90;
-                        }
-                        apps.setSize(size);
-                        if (DbUtils.getSortsTypes() == SORT_BY_SIZE) {
-                            sortApps(SORT_BY_SIZE);
-                        }
-                    }
-
-
-                    break;
-                }
-            }
+        if (mStore.recordOpened(activity)) {
+            sortApps(DbUtils.getSortsTypes());
         }
-        /*   }
-        }.start();*/
     }
 
     @Override
@@ -1073,8 +823,8 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
         }
 
         // get each value as proposed by Color Sniffer App developer
-        synchronized (mAppsList) {
-            for (Apps apps : mAppsList) {
+        synchronized (getApps()) {
+            for (Apps apps : getApps()) {
                 TextView textView = apps.getTextView();
                 String appPackage = apps.getActivityName();
                 int color = bundle.getInt(appPackage);
@@ -1131,8 +881,8 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
     private void setAppsColorFromClipboard(Map<String, Integer> colorsAndId) {
         if (colorsAndId == null) return;
         DbUtils.externalSourceColor(true);
-        synchronized (mAppsList) {
-            for (Apps apps : mAppsList) {
+        synchronized (getApps()) {
+            for (Apps apps : getApps()) {
                 try {
                     TextView textView = apps.getTextView();
                     String s = apps.getActivityName();
@@ -1149,7 +899,7 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
 
     // show the hidden app dialog
     public void showHiddenApps() {
-        HiddenAppsDialogs dialogs = new HiddenAppsDialogs(this, mAppsList);
+        HiddenAppsDialogs dialogs = new HiddenAppsDialogs(this, getApps());
         if (dialogs.updateHiddenList() != 0) {
             dialogs.show();
         } else {
@@ -1164,7 +914,7 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
 
     // show the frozen app dialog
     public void showFrozenApps() {
-        FrozenAppsDialogs dialogs = new FrozenAppsDialogs(this, mAppsList);
+        FrozenAppsDialogs dialogs = new FrozenAppsDialogs(this, getApps());
         if (dialogs.updateFrozenList() != 0) {
             dialogs.show();
         } else {
@@ -1193,7 +943,7 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
     }
 
     public void setColorsAndSize() {
-        dialogs = new GlobalColorSizeDialog(this, mAppsList);
+        dialogs = new GlobalColorSizeDialog(this, getApps());
 
         Window window = dialogs.getWindow();
         if (window != null) {
@@ -1205,9 +955,7 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
     }
 
     private void addShortcut(String uri, String appName) {
-        if (mAppsList == null) return;
-        mAppsList.add(new Apps(true, uri, appName, getCustomView(), DbUtils.NULL_TEXT_COLOR, DEFAULT_TEXT_SIZE_NORMAL_APPS, false, false, 0, (int) System.currentTimeMillis() / 1000));
-        shortcutUtils.addShortcut(new Shortcut(appName, uri));
+        mStore.addShortcut(uri, appName);
         // Log.d(TAG, "addShortcut: shortcut name==" + appName);
         sortApps(DbUtils.getSortsTypes());
     }
@@ -1247,145 +995,67 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
 
     }
 
-    private static Locale mLocale;
     static class SearchTask extends AsyncTask<CharSequence, Void, ArrayList<Apps>> {
+        private final AppListStore store;
+        private final FlowLayout homeLayout;
+        private final Locale locale;
+
+        SearchTask(AppListStore store, FlowLayout homeLayout, Locale locale) {
+            this.store = store;
+            this.homeLayout = homeLayout;
+            this.locale = locale;
+        }
+
         @Override
         protected void onPostExecute(ArrayList<Apps> filteredApps) {
             super.onPostExecute(filteredApps);
-            showSearchResult(filteredApps);
+            // drop results from before recreate(): their views belong to the old layout
+            if (homeLayout == mHomeLayout) {
+                showSearchResult(filteredApps);
+            }
         }
 
         @Override
         protected ArrayList<Apps> doInBackground(CharSequence... charSequences) {
-            ArrayList<Apps> filteredApps = new ArrayList<>();
-            synchronized (mAppsList) {
-                for (Apps app : mAppsList) {
-                    if (charSequences[0].length() == 0) {
-                        filteredApps.add(app);
-                    } else if (Utils.simpleFuzzySearch(charSequences[0], app.getAppName())) {
-                        filteredApps.add(app);
-                    } else {
-                        // Support for searching non-ascii languages Apps using ascii characters.
-                        boolean isMatch = false;
-                        switch (mLocale.getLanguage()) {
-                            case "zh": {
-                                // In case of Chinese, PinYin Search is supported.
-                                isMatch = PinYinSearchUtils.pinYinSimpleFuzzySearch(charSequences[0], app.getAppName());
-                                break;
-                            }
-//                        You can add new non-ascii language search to be supported here.
-//                        case "xx":{
-//                            break;
-//                        }
-                            default:
-                                break;
-                        }
-                        if (isMatch)
-                            filteredApps.add(app);
-                    }
-                }
-            }
-            return filteredApps;
+            return store.search(charSequences[0], locale);
         }
     }
 
     static class SortTask extends AsyncTask<Integer, Void, Void> {
+        private final AppListStore store;
+        // the layout this task was started for: after recreate() mHomeLayout belongs to another activity
+        private final FlowLayout homeLayout;
+
+        SortTask(AppListStore store, FlowLayout homeLayout) {
+            this.store = store;
+            this.homeLayout = homeLayout;
+        }
 
         @Override
         protected void onPostExecute(Void aVoid) {
             super.onPostExecute(aVoid);
 
-            mHomeLayout.removeAllViews();
-            mHomeLayout.removeAllViewsInLayout();
+            homeLayout.removeAllViews();
+            homeLayout.removeAllViewsInLayout();
             // now add the app textView to home
             // FlowLayoutManager.LayoutParams params = new FlowLayoutManager.LayoutParams(LayoutParams.WRAP_CONTENT,LayoutParams.WRAP_CONTENT);
             // params.setNewLine(true);
 
-            synchronized (mAppsList) {
-                for (Apps app : mAppsList) {
+            List<Apps> apps = store.getApps();
+            synchronized (apps) {
+                for (Apps app : apps) {
                     AppTextView textView = app.getTextView();
                     if (textView.getParent() != null) {
                         ((ViewGroup) textView.getParent()).removeView(textView);
                     }
-                    mHomeLayout.addView(textView, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+                    homeLayout.addView(textView, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
                 }
             }
         }
 
-        /**So this is where you sort your apps.
-         * We modified this method so that when the first sorting condition fails, it can sort by the frequency of use, which makes it easier for users to find the app they want to use.
-         *
-         * @param integers
-         * @return
-         */
         @Override
         protected Void doInBackground(final Integer... integers) {
-            final int type = integers[0];
-            final boolean reverseOrder = integers[1] == 1;
-            DbUtils.setAppsSortsType(type);
-
-            synchronized (mAppsList) {
-                //sort the apps alphabetically
-                Collections.sort(mAppsList, (a, b) -> String.CASE_INSENSITIVE_ORDER.compare(
-                        a.getAppName(),
-                        b.getAppName()
-                ));
-
-                switch (type) {
-                    case SORT_BY_SIZE://descending
-                        Collections.sort(mAppsList, (apps, t1) -> {
-                            //CS304 Issue link: https://github.com/SubhamTyagi/Last-Launcher/issues/162
-                            if (apps.getSize() != t1.getSize()) {
-                                return t1.getSize() - apps.getSize();
-                            } else {
-                                return -t1.getRecentUsedWeight() + apps.getRecentUsedWeight();
-                            }
-                        });
-                        break;
-                    case SORT_BY_OPENING_COUNTS://descending
-                        Collections.sort(mAppsList, (apps, t1) -> {
-                            //CS304 Issue link: https://github.com/SubhamTyagi/Last-Launcher/issues/162
-                            if (t1.getOpeningCounts() != apps.getOpeningCounts()) {
-                                return t1.getOpeningCounts() - apps.getOpeningCounts();
-                            }else {
-                                return -t1.getRecentUsedWeight() + apps.getRecentUsedWeight();
-                            }
-                        });
-                        break;
-                    case SORT_BY_COLOR:
-                        Collections.sort(mAppsList, (apps, t1) -> {
-                            float[] hsv = new float[3];
-                            Color.colorToHSV(apps.getColor(), hsv);
-                            float[] another = new float[3];
-                            Color.colorToHSV(t1.getColor(), another);
-                            for (int i = 0; i < 3; i++) {
-                                if (hsv[i] != another[i]) {
-                                    return (hsv[i] < another[i]) ? -1 : 1;
-                                }
-                            }
-                            //CS304 Issue link: https://github.com/SubhamTyagi/Last-Launcher/issues/162
-                            return -t1.getRecentUsedWeight() + apps.getRecentUsedWeight();
-                        });
-                        break;
-                    case SORT_BY_UPDATE_TIME://descending
-                        Collections.sort(mAppsList, (apps, t1) -> {
-                            //CS304 Issue link: https://github.com/SubhamTyagi/Last-Launcher/issues/162
-                            if (t1.getUpdateTime()!=apps.getUpdateTime()){
-                                return t1.getUpdateTime() - apps.getUpdateTime();
-                            }else {
-                                return -t1.getRecentUsedWeight() + apps.getRecentUsedWeight();
-                            }
-                        });
-                        break;
-                    case SORT_BY_RECENT_OPEN://descending
-                        Collections.sort(mAppsList, (apps, t1) -> (t1.getRecentUsedWeight() - apps.getRecentUsedWeight()));
-                        break;
-                }
-
-                if (reverseOrder) {
-                    Collections.reverse(mAppsList);
-                }
-            }
+            store.sort(integers[0], integers[1] == 1);
             return null;
         }
     }
