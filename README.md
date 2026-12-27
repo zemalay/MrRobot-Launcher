@@ -8,7 +8,8 @@ Requires Android 8.0 or newer. In development; see the [design](docs/superpowers
 
 Long press an empty spot, or a name and then "launcher settings". You can change:
 
-- **Text:** nine built-in fonts, the phone's own or a font file of yours; weight, size, letter spacing, line height, letter case, slanted, underline, strikethrough, ligatures and shadow
+- **Text:** nine built-in fonts, the phone's own or font files of yours; weight, size, letter spacing, line height, letter case, slanted, underline, strikethrough, ligatures and shadow
+- **Your own fonts:** .ttf and .otf files up to 10 MB, previewed before they are added; files of one family become one font with several weights. Rename, replace or delete them. A font that crashes the app is skipped at the next start
 - **Colors:** text, accent and background; a see-through background shows your wallpaper
 - **System bars:** hide the status bar, the navigation bar or both
 
@@ -19,11 +20,11 @@ Every change shows at once on your own page and can be reset. Text changes are k
 | Promise | Limit | Measured |
 |---|---|---|
 | Release APK | 5 MB | 2.6 MB |
-| Cold start to app names on screen, median | 500 ms | 327 ms |
+| Cold start to app names on screen, median | 500 ms | 352 ms |
 | Returning home and scrolling, frames on time | 95% | More than 95% |
 | Internet permission | None | None |
 
-Measured on a Galaxy A55 (Android 17) with 200 names on the page: size and cold start on 2026-12-28 with version 0.3.0, scrolling on 2026-12-27 with version 0.1.0. With the largest built-in font and slant, underline and shadow on every name, the cold start is 380 ms. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
+Measured on a Galaxy A55 (Android 17) with 200 names on the page: size and cold start on 2026-12-28 with version 0.4.0, scrolling on 2026-12-27 with version 0.1.0. With the largest built-in font and slant, underline and shadow on every name, the cold start is 393 ms. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
 
 `scripts/check-apk.sh` checks size and permissions on every CI build.
 

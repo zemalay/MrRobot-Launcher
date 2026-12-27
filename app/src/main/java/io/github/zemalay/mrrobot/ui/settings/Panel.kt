@@ -130,12 +130,29 @@ fun SettingsPanel(
     onApply: () -> Unit,
     onResetAll: () -> Unit,
     onTask: (Task) -> Unit,
+    onFont: FontActions,
 ) {
-    val name = stringResource(if (layer.open == R.string.set_font) R.string.set_font else layer.section?.title ?: R.string.settings)
+    val inspected = now.imported.find { it.id == layer.font }
+    val name = when {
+        layers.candidate != null -> stringResource(R.string.font_new)
+        inspected != null -> inspected.name
+        else -> stringResource(if (layer.open == R.string.set_font) R.string.set_font else layer.section?.title ?: R.string.settings)
+    }
     val unsaved = layers.draft != null
     Panel(name) {
-        val bar = layer.section == Section.TEXT || unsaved
-        if (!layers.folded || !bar) Screen(name, layer, layers, now, onChange, onResetAll, onTask)
+        val candidate = layers.candidate
+        val bar = candidate == null && (layer.section == Section.TEXT || unsaved)
+        if (candidate != null) {
+            Title(name)
+            Scrolling(candidate) { NewFont(candidate, now, onAdd = { onFont.add(candidate) }, onCancel = layers::discard) }
+        } else if (layers.folded && bar) {
+            Unit
+        } else if (inspected != null) {
+            Title(name, unsaved)
+            Scrolling(inspected.id) { FontDetails(inspected, now, layers.reading != null, onChange, onFont) }
+        } else {
+            Screen(name, layer, layers, now, onChange, onResetAll, onTask, onFont)
+        }
         if (bar) DraftBar(layers, onApply)
     }
 }
@@ -149,6 +166,7 @@ private fun ColumnScope.Screen(
     onChange: ((Look) -> Look) -> Unit,
     onResetAll: () -> Unit,
     onTask: (Task) -> Unit,
+    onFont: FontActions,
 ) {
     val unsaved = layers.draft != null
     val row: @Composable (Setting) -> Unit = { setting ->
@@ -162,7 +180,12 @@ private fun ColumnScope.Screen(
     if (layer.open == R.string.set_font) {
         val font = (allSettings.first { it.title == R.string.set_font }.control as Control.FontId).prop
         Title(name, unsaved, onReset = if (font.changed(now)) ({ onChange { font.reset(it, now.fresh) } }) else null)
-        Scrolling(layer.open) { FontList(now, { id -> onChange { font.set(it, id) } }, { onTask(Task.PICK_FONT) }) }
+        Scrolling(layer.open) {
+            FontList(
+                now, layers.reading != null, onChoose = { id -> onChange { font.set(it, id) } },
+                onDetails = { layers.top = layer.copy(font = it) }, onImport = { onFont.pick(null) },
+            )
+        }
     } else if (layer.section != null) {
         val settings = allSettings.filter { it.section == layer.section }
         val changed = settings.mapNotNull { it.control.prop }.filter { it.changed(now) }
@@ -255,7 +278,7 @@ private fun ColumnScope.Scrolling(id: Any?, content: @Composable ColumnScope.() 
 private val marks = Regex("\\p{Mn}+")
 
 /** Lower case, without accents. */
-private fun plain(text: String) = Normalizer.normalize(text.trim(), Normalizer.Form.NFD).replace(marks, "").lowercase()
+internal fun plain(text: String) = Normalizer.normalize(text.trim(), Normalizer.Form.NFD).replace(marks, "").lowercase()
 
 @Composable
 private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
@@ -354,7 +377,7 @@ private fun <T> Choices(control: Control.Choice<T>, now: Situation, onChange: ((
 ) {
     val current = control.current(now)
     control.options(now).forEach { option ->
-        ChoiceItem(stringResource(option.label), option.value == current) {
+        ChoiceItem(option.label?.let { stringResource(it) } ?: "${option.value}", option.value == current) {
             onChange { control.prop.set(it, option.value) }
         }
     }

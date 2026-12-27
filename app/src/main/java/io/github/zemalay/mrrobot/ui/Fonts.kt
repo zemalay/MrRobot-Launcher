@@ -1,5 +1,7 @@
 package io.github.zemalay.mrrobot.ui
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -10,37 +12,63 @@ import android.graphics.fonts.FontStyle
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.system.OsConstants
 import android.util.Log
 import android.util.LruCache
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.core.graphics.createBitmap
 import io.github.zemalay.mrrobot.R
-import io.github.zemalay.mrrobot.data.FontFile
+import io.github.zemalay.mrrobot.data.ImportedFile
+import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.fonts.BuiltInFont
+import io.github.zemalay.mrrobot.fonts.Cut
+import io.github.zemalay.mrrobot.fonts.FontFacts
+import io.github.zemalay.mrrobot.fonts.FontGuard
+import io.github.zemalay.mrrobot.fonts.FontReading
+import io.github.zemalay.mrrobot.fonts.IMPORTED
 import io.github.zemalay.mrrobot.fonts.Weights
 import io.github.zemalay.mrrobot.fonts.builtInFonts
+import io.github.zemalay.mrrobot.fonts.italic
+import io.github.zemalay.mrrobot.fonts.readFont
+import io.github.zemalay.mrrobot.fonts.stored
+import io.github.zemalay.mrrobot.fonts.styleId
+import io.github.zemalay.mrrobot.fonts.upright
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.rules.drawn
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** [missing]: the wanted font cannot be used and this one stands in for it. */
+/**
+ * [problem]: why the wanted font cannot be used, in which case this one stands in for it. [italic]: its own slanted
+ * letters; without them Android slants the upright ones.
+ */
 class LoadedFont(
-    val weights: Weights, val usual: Int = 400, val ligatures: Boolean = false, val missing: Boolean = false,
+    val weights: Weights, val usual: Int = 400, val ligatures: Boolean = false, @StringRes val problem: Int? = null,
+    val italic: LoadedFont? = null, marked: Boolean = true,
     private val step: Int = 1, // between weights, where making one is slow
     private val make: (weight: Int, style: Int) -> FontFamily,
 ) {
+    /** False for an imported font until the guard knows that the page is about to use it. */
+    var marked by mutableStateOf(marked)
+
     private val made = object : LruCache<Pair<Int, Int>, FontFamily>(16) {
         override fun create(key: Pair<Int, Int>) = make(key.first, key.second)
     }
@@ -78,17 +106,34 @@ enum class SystemFont(val id: String, @StringRes val label: Int, val typeface: T
             val drawn = entries.map { sample(it.typeface) }
             entries.filterIndexed { index, _ -> drawn.indexOfFirst { it.sameAs(drawn[index]) } == index }
         }
-
-        private fun sample(typeface: Typeface): Bitmap {
-            val bitmap = createBitmap(480, 48, Bitmap.Config.ALPHA_8)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.typeface = typeface
-                textSize = 32f
-            }
-            Canvas(bitmap).drawText("Rag 0O1lI fijk >_ WMwm", 0f, 36f, paint)
-            return bitmap
-        }
     }
+}
+
+private fun sample(typeface: Typeface): Bitmap {
+    val bitmap = createBitmap(480, 48, Bitmap.Config.ALPHA_8)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.typeface = typeface
+        textSize = 32f
+    }
+    Canvas(bitmap).drawText("Rag 0O1lI fijk >_ WMwm", 0f, 36f, paint)
+    return bitmap
+}
+
+/** A font file that was read but not added yet. [font] draws it. */
+class Candidate(
+    val facts: FontFacts, val name: String, val file: ImportedFile, val font: LoadedFont, val replaces: String?,
+    private val stored: File,
+) {
+    fun discard() = stored.delete()
+}
+
+/** [of] fills the gap in the text, if it has one. */
+class Refusal(@StringRes val why: Int, val of: String = "") : Exception()
+
+/** Where the bytes of a font come from. */
+private interface Source {
+    fun data(): ByteBuffer
+    fun builder(): Typeface.Builder
 }
 
 /** The phone's fonts, the bundled ones and the imported ones. */
@@ -99,22 +144,40 @@ class Fonts(private val context: Context) {
 
     private val folder = File(context.noBackupFilesDir, "fonts")
     private val loading = Mutex() // the page and the start both ask for the first font
+    private val guard by lazy { FontGuard(File(context.noBackupFilesDir, "font-guard"), ::crashedSince) } // reads files
+    private val onTrial = mutableSetOf<String>() // used only while loading is locked
 
     /** Loads what a page in this [style] needs, down to the weight, so that drawing it has nothing left to read. */
-    suspend fun load(style: Style, imported: List<FontFile>, mayTidy: Boolean) {
+    suspend fun load(style: Style, imported: List<ImportedFont>, mayTidy: Boolean) {
+        newlySkipped() // how the last run ended can only be told now
         if (mayTidy) withContext(Dispatchers.IO) { tidy(imported) }
         val drawn = style.drawn
-        load(drawn.font, imported, drawn.weight ?: automaticWeight(context.resources.configuration))
+        load(drawn.font, imported, onPage = true, drawn.weight ?: automaticWeight(context.resources.configuration))
     }
 
-    /** Falls back to the phone's font: a font must never keep the page from showing. */
-    suspend fun load(id: String, imported: List<FontFile>, weight: Int? = null): Unit = withContext(Dispatchers.IO) {
-        loading.withLock { if (id !in ready) ready[id] = read(id, imported, weight) }
-    }
+    /**
+     * Falls back to the phone's font: a font must never keep the page from showing. An imported font [onPage] stays
+     * under suspicion until [passed] says that the page was drawn with it.
+     */
+    suspend fun load(id: String, imported: List<ImportedFont>, onPage: Boolean = false, weight: Int? = null): Unit =
+        withContext(Dispatchers.IO) {
+            loading.withLock {
+                val font = ready[id] ?: read(id, imported, onPage, weight).also { ready[id] = it }
+                if (!onPage || font.marked) return@withLock
+                id.removePrefix(IMPORTED).let {
+                    guard.begin(it)
+                    onTrial += it
+                }
+                font.marked = true
+            }
+        }
 
-    private fun read(id: String, imported: List<FontFile>, weight: Int?): LoadedFont {
+    private fun read(id: String, imported: List<ImportedFont>, onPage: Boolean, weight: Int?): LoadedFont {
+        val own = imported.find { it.styleId == id }
+        if (own != null && guard.isSkipped(own.id)) return standIn(R.string.font_skipped)
         val font = try {
-            make(id, imported)?.apply { family(weight ?: usual, thicken = weight != null) }
+            val font = if (own != null) tried(own, onPage, weight) else make(id)
+            font?.apply { family(weight ?: usual, thicken = weight != null) }
         } catch (e: IOException) {
             Log.e("MrRobot", "Cannot read $id", e)
             null
@@ -122,36 +185,115 @@ class Fonts(private val context: Context) {
             Log.e("MrRobot", "Cannot use $id", e)
             null
         }
-        return font ?: LoadedFont(Weights.Steps(400, 700), missing = true) { _, _ -> FontFamily.Default }
+        return font ?: standIn(R.string.font_missing)
     }
 
-    private fun make(id: String, imported: List<FontFile>): LoadedFont? {
-        SystemFont.entries.find { it.id == id }?.let { return it.load() }
-        builtInFonts.find { it.id == id }?.let { return bundled(it) }
-        val file = imported.find { "imported:${it.id}" == id }?.let { File(folder, it.id) }?.takeIf(::usable) ?: return null
-        val own = FontFamily(Font(file))
-        return LoadedFont(Weights.Steps(400, 700)) { _, _ -> own }
+    private fun standIn(@StringRes problem: Int) =
+        LoadedFont(Weights.Steps(400, 700), problem = problem) { _, _ -> FontFamily.Default }
+
+    private fun make(id: String) =
+        SystemFont.entries.find { it.id == id }?.load() ?: builtInFonts.find { it.id == id }?.let(::bundled)
+
+    /** The page needs one weight at once; the others wait. */
+    private fun tried(font: ImportedFont, onPage: Boolean, weight: Int?): LoadedFont? {
+        guard.begin(font.id)
+        return try {
+            imported(font, if (onPage) weight ?: 400 else null)
+        } finally {
+            guard.passed(font.id)
+        }
     }
 
-    private fun bundled(font: BuiltInFont): LoadedFont {
-        val variable = font.weights is Weights.Range
-        val make: (Int, Int) -> Typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // One copy in memory, however many weights are made from it
-            val data = font.files.mapValues { (_, file) ->
-                val bytes = context.assets.open("fonts/$file").use { it.readBytes() }
-                ByteBuffer.allocateDirect(bytes.size).apply { put(bytes).rewind() }
-            };
-            { weight, style -> typeface(data.getValue(if (variable) 0 else weight), weight, style, variable) }
-        } else {
-            { weight, _ -> // the bold text setting came later than these versions
-                Typeface.Builder(context.assets, "fonts/${font.files.getValue(if (variable) 0 else weight)}")
-                    .setWeight(weight)
-                    .apply { if (variable) setFontVariationSettings("'wght' $weight") }
-                    .build()
+    /** The page was drawn with this font. Without an [id]: with whatever it needed so far. */
+    suspend fun passed(id: String? = null) = withContext(Dispatchers.IO) {
+        loading.withLock { // a font that is just being loaded may be waiting for this, too
+            onTrial.filter { id == null || IMPORTED + it == id }.forEach {
+                guard.passed(it)
+                onTrial -= it
             }
         }
+    }
+
+    /** The ids of imported fonts that crashed the last run of the app. */
+    suspend fun newlySkipped() = withContext(Dispatchers.IO) { guard.newlySkipped }
+
+    /** Without a clear answer, assume that it crashed: a wrongly skipped font can be tried again. */
+    private fun crashedSince(time: Long): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true
+        val last = context.getSystemService(ActivityManager::class.java)
+            .getHistoricalProcessExitReasons(null, 0, 1).firstOrNull()
+        if (last == null || last.timestamp < time) return true // the last end is not listed yet
+        return when (last.reason) {
+            ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_ANR -> true
+            ApplicationExitInfo.REASON_SIGNALED -> last.status != OsConstants.SIGKILL
+            else -> false
+        }
+    }
+
+    /**
+     * Null when the files are gone or Android does not accept them. Draws a sample in the weight closest to
+     * [needed], or in all, so that a crash happens here and now.
+     */
+    private fun imported(font: ImportedFont, needed: Int? = null): LoadedFont? {
+        val upright = font.upright
+        if (upright == null) { // imported before version 0.4.0: drawn as it was then
+            val file = File(folder, font.id)
+            sample(Typeface.Builder(file).build() ?: return null)
+            val own = FontFamily(Font(file))
+            return LoadedFont(Weights.Steps(400, 700), marked = false) { _, _ -> own }
+        }
+        if (font.stored.any { !File(folder, it).exists() }) return null
+        fun load(cut: Cut, italic: LoadedFont?): LoadedFont {
+            val all = cut.weights
+            val files = if (all is Weights.Steps) all.all.associateWith(cut::fileFor) else mapOf(0 to cut.fileFor(0))
+            val samples = when {
+                needed != null -> listOf(all.nearest(needed))
+                all is Weights.Steps -> all.all
+                else -> listOf(all.nearest(400))
+            }
+            return loaded(all, all.nearest(400), font.files.any { it.ligatures }, italic, files.mapValues { stored(it.value) }, samples)
+        }
+        return load(upright, font.italic?.let { load(it, null) })
+    }
+
+    private fun stored(font: ImportedFile) = object : Source {
+        val file = File(folder, font.id)
+        override fun data(): ByteBuffer = FileInputStream(file).use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, file.length()) }
+        override fun builder() = Typeface.Builder(file)
+    }
+
+    private fun bundled(font: BuiltInFont) =
+        loaded(font.weights, font.usual, font.ligatures, null, font.files.mapValues { (_, file) ->
+            object : Source {
+                override fun data(): ByteBuffer {
+                    val bytes = context.assets.open("fonts/$file").use { it.readBytes() }
+                    return ByteBuffer.allocateDirect(bytes.size).apply { put(bytes).rewind() }
+                }
+                override fun builder() = Typeface.Builder(context.assets, "fonts/$file")
+            }
+        })
+
+    /** [files] by weight; a variable font has one. */
+    private fun loaded(
+        weights: Weights, usual: Int, ligatures: Boolean, italic: LoadedFont?, files: Map<Int, Source>,
+        samples: List<Int>? = null, // for imported fonts: the weights to try at once
+    ): LoadedFont {
+        val variable = weights is Weights.Range
+        val make: (Int, Int) -> Typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // One copy in memory, however many weights are made from it
+            val data = files.mapValues { lazy { it.value.data() } };
+            { weight, style -> typeface(data.getValue(if (variable) 0 else weight).value, weight, style, variable) }
+        } else {
+            { weight, _ -> // the bold text setting came later than these versions
+                files.getValue(if (variable) 0 else weight).builder()
+                    .setWeight(weight)
+                    .apply { if (variable) setFontVariationSettings("'wght' $weight") }
+                    .build() ?: throw IOException("not accepted by Android")
+            }
+        }
+        samples?.forEach { sample(make(it, it)) }
         val step = if (variable && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) 50 else 1 // each reads the file again
-        return LoadedFont(font.weights, font.usual, font.ligatures, step = step) { weight, style -> FontFamily(make(weight, style)) }
+        return LoadedFont(weights, usual, ligatures, italic = italic, marked = samples == null, step = step) { weight, style -> FontFamily(make(weight, style)) }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -167,71 +309,97 @@ class Fonts(private val context: Context) {
             .build()
     }
 
-    /** Copies the font into our storage. Null when it is too large or not a font Android can draw. */
-    suspend fun import(uri: Uri): FontFile? = withContext(Dispatchers.IO) {
-        val copy = File(folder, System.currentTimeMillis().toString())
+    /** Copies the file into our storage and reads it. It belongs to nothing until it is added. Throws [Refusal]. */
+    suspend fun import(uri: Uri, imported: List<ImportedFont>, replaces: String?): Candidate = withContext(Dispatchers.IO) {
+        folder.mkdirs()
+        val now = System.currentTimeMillis()
+        val copy = File(folder, generateSequence(now) { it + 1 }.first { !File(folder, "$it").exists() }.toString())
+        var copied = false
         try {
-            folder.mkdirs()
-            val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
-            val complete = input.use { from ->
-                copy.outputStream().use { to ->
-                    val buffer = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val count = from.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        if (total > MAX_BYTES) break
-                        to.write(buffer, 0, count)
-                    }
-                    total in 1..MAX_BYTES
-                }
+            val checksum = copy(uri, copy)
+            copied = true
+            val facts = when (val reading = FileInputStream(copy).use { readFont(it.channel.map(FileChannel.MapMode.READ_ONLY, 0, copy.length())) }) {
+                is FontReading.Good -> reading.facts
+                FontReading.NotAFont -> throw Refusal(R.string.font_not_a_font)
+                FontReading.Broken -> throw Refusal(R.string.font_broken)
+                FontReading.NoLetters -> throw Refusal(R.string.font_no_letters)
             }
-            if (complete && whole(copy) && usable(copy)) return@withContext FontFile(copy.name, nameOf(uri))
-        } catch (e: CancellationException) {
-            copy.delete()
-            throw e
+            imported.find { font ->
+                // A file that is gone can be brought back this way
+                if (font.files.isNotEmpty()) font.files.any { it.checksum == checksum && File(folder, it.id).exists() }
+                else font.id != replaces && checksumOf(File(folder, font.id)) == checksum // or its weights stay unknown
+            }?.let { throw Refusal(R.string.font_known, it.name) }
+            val file = ImportedFile(
+                copy.name, checksum, facts.weights.first, facts.weights.last, facts.italic, facts.ligatures, facts.license?.take(300), now,
+            )
+            val name = facts.family.ifEmpty { nameOf(uri) }.take(NAME_LENGTH)
+            val font = imported(ImportedFont(copy.name, name, facts.family, listOf(file))) ?: throw Refusal(R.string.font_unusable)
+            ensureActive()
+            Candidate(facts, name, file, font, replaces, copy)
         } catch (e: Exception) { // files come from any app, which may fail in any way
-            Log.w("MrRobot", "Cannot import font", e)
-        }
-        copy.delete()
-        null
-    }
-
-    /** Android accepts a font that was cut off and leaves out letters. The file itself lists where its parts end. */
-    private fun whole(file: File) = RandomAccessFile(file, "r").use { font ->
-        fun number() = font.readInt().toLong() and 0xFFFFFFFF
-        val isCollection = font.readInt() == 0x74746366 // "ttcf"
-        val start = if (isCollection) font.run { seek(12); number() } else 0
-        font.seek(start + 4)
-        val parts = font.readUnsignedShort()
-        (0 until parts).all {
-            font.seek(start + 12 + it * 16L + 8)
-            number() + number() <= font.length()
+            copy.delete()
+            Log.w("MrRobot", "Font not imported", e)
+            throw when (e) {
+                is CancellationException, is Refusal -> e
+                else -> Refusal(if (copied) R.string.font_unusable else R.string.font_unreadable)
+            }
         }
     }
 
-    private fun usable(file: File) = try {
-        file.exists() && Typeface.Builder(file).build() != null
-    } catch (_: RuntimeException) {
-        false
+    private fun CoroutineScope.copy(from: Uri, to: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val input = context.contentResolver.openInputStream(from) ?: throw IOException("no content")
+        input.use {
+            to.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    ensureActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > MAX_BYTES) throw Refusal(R.string.font_too_large)
+                    digest.update(buffer, 0, count)
+                    output.write(buffer, 0, count)
+                }
+                if (total == 0L) throw Refusal(R.string.font_not_a_font)
+            }
+        }
+        return digest.digest().toHexString()
+    }
+
+    private fun checksumOf(file: File) =
+        if (file.exists()) MessageDigest.getInstance("SHA-256").digest(file.readBytes()).toHexString() else null
+
+    /** Reads font [id] anew after its files changed. */
+    suspend fun renew(id: String) {
+        withContext(Dispatchers.IO) { guard.forgive(id) }
+        ready.remove(IMPORTED + id)
+    }
+
+    /** Deletes the files that are in no font any more. Only once that is stored: the next start may need them. */
+    suspend fun delete(before: List<ImportedFont>, after: List<ImportedFont>) = withContext(Dispatchers.IO) {
+        (before.flatMap { it.stored } - after.flatMap { it.stored }.toSet()).forEach { File(folder, it).delete() }
     }
 
     private fun nameOf(uri: Uri): String {
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        return name?.trim()?.take(60)?.ifEmpty { null } ?: "font"
+        return name?.trim()?.ifEmpty { null } ?: "font"
     }
 
     /** Once per start, when no import can be under way: files no longer listed are no longer needed. */
-    private fun tidy(imported: List<FontFile>) {
-        folder.listFiles()?.filter { file -> imported.none { it.id == file.name } }?.forEach(File::delete)
+    private fun tidy(imported: List<ImportedFont>) {
+        val listed = imported.flatMap { it.stored }
+        folder.listFiles()?.filter { it.name !in listed }?.forEach(File::delete)
     }
 
     private companion object {
         const val MAX_BYTES = 10L * 1024 * 1024
     }
 }
+
+const val NAME_LENGTH = 60
 
 /** What the phone's bold text setting adds to a weight. */
 val Configuration.boldText: Int

@@ -15,6 +15,18 @@ Status: **approved by Geovannio on 2026-12-28, with T1 to T8 as recommended.**
 | Plus and minus for size | For every slider | One control for all |
 | Settings are stored after the first change | Also at the first start | A later version can then tell what an install showed |
 
+**Step 3 was built on 2026-12-28 as version 0.4.0** and differs in these points:
+
+| Here | Built | Why |
+|---|---|---|
+| A new storage version for imported fonts | None needed | The new fields have defaults. A font imported with 0.3.0 has no files listed and is drawn exactly as before; replacing it with its own file adds its weights |
+| A readable name is required | A font without one is added under its file name and never joined with others | The name does not affect drawing |
+| Italic is always slanted by Android | An imported font's own italic file is used where it has the weight | You imported it for that |
+| Ligatures only for fonts that join signs | For imported fonts, any joined letters count | The file does not say which kind it has |
+| The mark stays until the page is drawn | The same, and on Android 11 and newer the phone is asked whether the app really crashed | A restart or an update at the wrong moment would blame a good font |
+| The start guard protects the page | It also covers the font list | A font can crash there first |
+| Deleting says how many apps use the font | It says whether the page uses it | Fonts for single apps come with step 4 |
+
 It builds on the [approved preferences proposal](2026-12-28-advanced-preferences-analysis.md) (called "the proposal" below) and on version 0.2.0. Where this request and the proposal disagree, section 1 lists the decision.
 
 ## 1. Summary and decisions

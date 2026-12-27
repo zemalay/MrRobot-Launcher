@@ -14,7 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
-data class Settings(val look: Look = Look(), val fonts: List<FontFile> = emptyList())
+data class Settings(val look: Look = Look(), val fonts: List<ImportedFont> = emptyList())
 
 /** Everything that decides how the page looks, apart from changes to single apps. */
 @Serializable
@@ -33,9 +33,21 @@ data class Look(
     }
 }
 
-/** An imported font: [id] is its file name in our storage, [name] what the user picked. */
+/**
+ * One or more files of the same [family], such as regular and bold, under a [name] the user can change.
+ * [files] is empty for fonts imported before version 0.4.0, whose single file is named like the [id].
+ */
 @Serializable
-data class FontFile(val id: String, val name: String)
+data class ImportedFont(
+    val id: String, val name: String, val family: String = "", val files: List<ImportedFile> = emptyList(),
+)
+
+/** [id] is the file's name in our storage. [checksum] is its SHA-256. [added] is in milliseconds since 1970. */
+@Serializable
+data class ImportedFile(
+    val id: String, val checksum: String, val lightest: Int, val boldest: Int, val italic: Boolean = false,
+    val ligatures: Boolean = false, val license: String? = null, val added: Long = 0,
+)
 
 @Serializable
 data class Colors(
@@ -83,7 +95,7 @@ private fun textIntoBase(old: JsonObject): JsonObject {
 
 fun Settings.valid() = copy(look = look.copy(base = look.base.valid(fonts)))
 
-private fun Style.valid(fonts: List<FontFile>) = copy(
+private fun Style.valid(fonts: List<ImportedFont>) = copy(
     size = when (size) {
         is Size.Fixed -> Size.Fixed(size.sp.coerceIn(Limits.sp))
         null -> null

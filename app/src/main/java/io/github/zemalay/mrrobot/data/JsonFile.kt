@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * One value kept in memory and in a file. Changes show at once and are written a moment later.
@@ -74,6 +75,12 @@ class JsonFile<T : Any>(
     fun flush() {
         synchronized(lock) { waiting?.cancel() }
         scope.launch(Dispatchers.IO) { write() }
+    }
+
+    /** Writes now and tells whether the file holds the current value. */
+    suspend fun save(): Boolean = withContext(Dispatchers.IO) {
+        write()
+        written == _state.value
     }
 
     private fun read(): T {

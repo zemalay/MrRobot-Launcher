@@ -148,15 +148,17 @@ private fun nameStyle(look: Look, font: LoadedFont): TextStyle {
     return remember(look, font, density, automatic) {
         val drawn = look.base.drawn
         val weight = drawn.weight?.let(font.weights::nearest) ?: automatic
+        // Its own italic, unless that lacks the weight: then the upright one is slanted
+        val italic = font.italic?.takeIf { drawn.slanted && it.weights.nearest(weight) == font.weights.nearest(weight) }
         TextStyle(
             color = drawn.color.of(look.colors),
-            fontFamily = font.family(weight, thicken = drawn.weight == null),
+            fontFamily = (italic ?: font).family(weight, thicken = drawn.weight == null),
             fontWeight = FontWeight(weight),
             fontSize = drawn.sp.sp,
             letterSpacing = if (drawn.letterSpacing == 0f) TextUnit.Unspecified else drawn.letterSpacing.em,
             lineHeight = if (drawn.lineHeight == 0f) TextUnit.Unspecified else drawn.lineHeight.em,
             lineHeightStyle = if (drawn.lineHeight == 0f) null else evenly,
-            textGeometricTransform = if (drawn.slanted) TextGeometricTransform(skewX = -0.2f) else null,
+            textGeometricTransform = if (drawn.slanted && italic == null) TextGeometricTransform(skewX = -0.2f) else null,
             textDecoration = when {
                 drawn.underline && drawn.strike -> TextDecoration.Underline + TextDecoration.LineThrough
                 drawn.underline -> TextDecoration.Underline

@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
@@ -37,22 +38,30 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import io.github.zemalay.mrrobot.BuildConfig
 import io.github.zemalay.mrrobot.MrRobotApp
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.apps.Entry
 import io.github.zemalay.mrrobot.apps.LaunchResult
-import io.github.zemalay.mrrobot.data.FontFile
+import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.launched
 import io.github.zemalay.mrrobot.data.settingsFormat
+import io.github.zemalay.mrrobot.data.Settings as Stored
+import io.github.zemalay.mrrobot.fonts.IMPORTED
+import io.github.zemalay.mrrobot.fonts.with
+import io.github.zemalay.mrrobot.fonts.withoutFont
 import io.github.zemalay.mrrobot.newLook
 import io.github.zemalay.mrrobot.rules.drawn
+import io.github.zemalay.mrrobot.ui.settings.FontActions
 import io.github.zemalay.mrrobot.ui.settings.Ink
 import io.github.zemalay.mrrobot.ui.settings.NameActionsPanel
+import io.github.zemalay.mrrobot.ui.settings.Section
 import io.github.zemalay.mrrobot.ui.settings.SettingsPanel
 import io.github.zemalay.mrrobot.ui.settings.Situation
 import io.github.zemalay.mrrobot.ui.settings.Task
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class HomeActivity : ComponentActivity() {
@@ -64,7 +73,7 @@ class HomeActivity : ComponentActivity() {
     private var isHome by mutableStateOf(true)
     private val askForHome = registerForActivityResult(StartActivityForResult()) { isHome = checkIsHome() }
 
-    private val pickFont = registerForActivityResult(OpenDocument()) { it?.let(::useFont) }
+    private val pickFont = registerForActivityResult(OpenDocument()) { it?.let(::readFont) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,7 +88,8 @@ class HomeActivity : ComponentActivity() {
             val settings by app.settings.state.collectAsStateWithLifecycle()
             val saved = settings ?: return@setContent
             val wanted = layers.shown(saved.look)
-            val (look, font) = page(wanted, saved.fonts) ?: return@setContent
+            val (look, font) = page(wanted, saved.fonts, hasNames = entries != null) ?: return@setContent
+            LaunchedEffect(Unit) { tellSkipped(saved.fonts) }
             LaunchedEffect(look.colors.background, look.bars) { applyToWindow(look) }
             HomeScreen(
                 entries = entries,
@@ -114,7 +124,7 @@ class HomeActivity : ComponentActivity() {
                         layer = layer,
                         layers = layers,
                         now = Situation(
-                            wanted, newLook(phone), font, app.fonts, saved.fonts, density,
+                            wanted, saved.look, newLook(phone), font, app.fonts, saved.fonts, density,
                             samples = remember(entries) { entries.orEmpty().map { it.name }.distinct().take(3) },
                         ),
                         onChange = ::change,
@@ -127,6 +137,7 @@ class HomeActivity : ComponentActivity() {
                             app.settings.edit { it.copy(look = newLook(phone)) }
                         },
                         onTask = ::start,
+                        onFont = fontActions,
                     )
                 }
             }
@@ -140,12 +151,32 @@ class HomeActivity : ComponentActivity() {
 
     /** The page as wanted, or as it was until the wanted font is ready: changing the font later would move names. */
     @Composable
-    private fun page(look: Look, imported: List<FontFile>): Page? {
+    private fun page(look: Look, imported: List<ImportedFont>, hasNames: Boolean): Page? {
         val last = remember { arrayOfNulls<Page>(1) }
         val id = look.base.drawn.font
-        val font = app.fonts.ready[id]
-        if (font != null) last[0] = Page(look, font) else LaunchedEffect(id) { app.fonts.load(id, imported) }
+        val font = app.fonts.ready[id]?.takeIf { it.marked }
+        if (font == null) {
+            LaunchedEffect(id) { app.fonts.load(id, imported, onPage = true) }
+        } else {
+            last[0] = Page(look, font)
+            if (id.startsWith(IMPORTED) && hasNames) LaunchedEffect(font) { watch(id) }
+        }
         return last[0]
+    }
+
+    private suspend fun tellSkipped(imported: List<ImportedFont>) {
+        if (toldSkipped) return
+        toldSkipped = true
+        val skipped = app.fonts.newlySkipped()
+        val names = imported.filter { it.id in skipped }.joinToString { it.name }
+        if (names.isNotEmpty()) Toast.makeText(this, getString(R.string.font_skipped_now, names), Toast.LENGTH_LONG).show()
+    }
+
+    /** Notes that the page could be drawn with this font. */
+    private suspend fun watch(id: String) {
+        repeat(2) { withFrameNanos {} }
+        delay(500) // the drawing itself happens a little later, on another thread
+        app.fonts.passed(id)
     }
 
     /** Inter, in regular or as bold as the phone's bold text setting asks. */
@@ -194,6 +225,7 @@ class HomeActivity : ComponentActivity() {
         apps.setHomeVisible(false)
         app.settings.flush()
         app.usage.flush()
+        lifecycleScope.launch { app.fonts.passed() } // an end while out of sight is not the font's fault
         super.onStop()
     }
 
@@ -217,7 +249,6 @@ class HomeActivity : ComponentActivity() {
 
     private fun start(task: Task) = try {
         when (task) {
-            Task.PICK_FONT -> pickFont.launch(arrayOf("*/*")) // few apps know the types of font files
             Task.PICK_WALLPAPER ->
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), getString(R.string.set_wallpaper)))
         }
@@ -225,14 +256,63 @@ class HomeActivity : ComponentActivity() {
         Toast.makeText(this, R.string.no_app_for_this, Toast.LENGTH_SHORT).show()
     }
 
-    private fun useFont(uri: Uri) {
-        lifecycleScope.launch {
-            val file = app.fonts.import(uri)
-            if (file == null) {
-                Toast.makeText(this@HomeActivity, R.string.font_unusable, Toast.LENGTH_SHORT).show()
-            } else {
-                app.settings.edit { it.copy(fonts = it.fonts + file) }
-                change { it.copy(base = it.base.copy(font = "imported:${file.id}")) }
+    private val fontActions = object : FontActions {
+        override fun pick(replaces: String?) {
+            layers.replacing = replaces
+            try {
+                pickFont.launch(arrayOf("*/*")) // few apps know the types of font files
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this@HomeActivity, R.string.no_app_for_this, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        override fun add(font: Candidate) {
+            fun List<ImportedFont>.added() = with(font.facts.family, font.name, font.file, font.replaces)
+            val id = fonts.added().second
+            layers.accept()
+            edit(id) { it.copy(fonts = it.fonts.added().first) }
+            // The page shows it as a draft. One that takes the place of another is chosen where that was.
+            if (font.replaces == null) change { it.copy(base = it.base.copy(font = IMPORTED + id)) }
+        }
+
+        override fun rename(id: String, name: String) = app.settings.edit { now ->
+            now.copy(fonts = now.fonts.map { if (it.id == id) it.copy(name = name) else it })
+        }
+
+        override fun delete(id: String) {
+            layers.top = Layer.Settings(Section.TEXT, R.string.set_font)
+            edit(id) { it.withoutFont(id) }
+            val base = app.settings.state.value?.look?.base ?: return
+            layers.draft?.takeIf { it.font == IMPORTED + id }?.copy(font = "system:default")?.let { style ->
+                layers.draft = style.takeIf { it.drawn != base.drawn }
+            }
+        }
+
+        override fun tryAgain(id: String) = edit(id) { it }
+
+        private val fonts get() = app.settings.state.value?.fonts.orEmpty()
+
+        private fun edit(id: String, change: (Stored) -> Stored) {
+            val before = fonts
+            app.settings.edit(change)
+            val after = fonts
+            val app = app
+            layers.viewModelScope.launch {
+                app.fonts.renew(id)
+                if (app.settings.save()) app.fonts.delete(before, after) // or the next start does it
+            }
+        }
+    }
+
+    /** Goes on when the activity is recreated. */
+    private fun readFont(uri: Uri) {
+        val (app, layers) = app to layers
+        layers.reading = layers.viewModelScope.launch {
+            try {
+                layers.offer(app.fonts.import(uri, app.settings.state.value?.fonts.orEmpty(), layers.replacing))
+            } catch (e: Refusal) {
+                Toast.makeText(app, app.getString(e.why, e.of), Toast.LENGTH_LONG).show()
+                layers.reading = null
             }
         }
     }
@@ -281,6 +361,8 @@ class HomeActivity : ComponentActivity() {
         }
     }
 }
+
+private var toldSkipped = false // once per start of the app
 
 private const val PANEL_FONT = "builtin:inter"
 

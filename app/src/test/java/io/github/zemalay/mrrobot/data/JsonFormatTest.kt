@@ -27,7 +27,7 @@ class JsonFormatTest {
                     slanted = true, underline = false, strike = true, ligatures = false,
                 ),
             ),
-            fonts = listOf(FontFile("7", "Mine.ttf")),
+            fonts = listOf(ImportedFont("7", "Mine.ttf")),
         )
         assertEquals(redShell, format.read(format.write(redShell)))
     }
@@ -101,7 +101,7 @@ class JsonFormatTest {
                     letterSpacing = 0.03f, letterCase = LetterCase.LOWER,
                 ),
             ),
-            listOf(FontFile("7", "Mine.ttf")),
+            listOf(ImportedFont("7", "Mine.ttf")),
         )
         assertEquals(expected, format.read(stored))
         assertEquals(expected, format.read(format.write(expected)))

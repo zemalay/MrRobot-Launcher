@@ -5,7 +5,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zemalay.mrrobot.R
-import io.github.zemalay.mrrobot.data.FontFile
+import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.data.Limits
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.fonts.Weights
@@ -31,16 +31,17 @@ class Prop<T>(val get: (Look) -> T, val set: (Look, T) -> Look) {
 
 /** What a setting may need to know to decide whether and how to show itself. */
 class Situation(
-    val look: Look, val fresh: Look, // fresh: as on a new install
-    val font: LoadedFont, val fonts: Fonts, val imported: List<FontFile>,
+    val look: Look, val applied: Look, val fresh: Look, // with the draft, without it, as on a new install
+    val font: LoadedFont, val fonts: Fonts, val imported: List<ImportedFont>,
     val density: Density, val samples: List<String>,
 ) {
     val drawn = look.base.drawn
 }
 
-class Option<T>(val value: T, @StringRes val label: Int)
+/** Without a [label] the value itself is shown. */
+class Option<T>(val value: T, @StringRes val label: Int?)
 
-enum class Task { PICK_FONT, PICK_WALLPAPER }
+enum class Task { PICK_WALLPAPER }
 
 sealed interface Control {
     class Toggle(val prop: Prop<Boolean>) : Control
@@ -84,7 +85,7 @@ class Setting(
 val allSettings: List<Setting> = listOf(
     Setting(
         Section.TEXT, R.string.set_font, Control.FontId(base({ font }) { copy(font = it) }),
-        note = { if (it.font.missing) R.string.font_missing else null },
+        note = { it.font.problem },
     ),
     Setting(
         Section.TEXT, R.string.set_weight_auto,
@@ -104,7 +105,7 @@ val allSettings: List<Setting> = listOf(
         Control.Choice(
             base({ weight }) { copy(weight = it) },
             current = { now -> now.drawn.weight?.let(now.font.weights::nearest) },
-        ) { now -> (now.font.weights as? Weights.Steps)?.all.orEmpty().map { Option(it, weightNames.getValue(it)) } },
+        ) { now -> (now.font.weights as? Weights.Steps)?.all.orEmpty().map { Option(it, weightNames[it]) } },
         shown = { now -> now.drawn.weight != null && (now.font.weights as? Weights.Steps)?.all.orEmpty().size > 1 },
     ),
     Setting(
@@ -209,4 +210,8 @@ private fun shadowOn(now: Situation) = now.drawn.shadow.on
 
 private fun usualWeight(font: String?) = builtInFonts.find { it.id == font }?.usual ?: 400
 
-private val weightNames = mapOf(400 to R.string.weight_400, 500 to R.string.weight_500, 700 to R.string.weight_700)
+private val weightNames = mapOf(
+    100 to R.string.weight_100, 200 to R.string.weight_200, 300 to R.string.weight_300,
+    400 to R.string.weight_400, 500 to R.string.weight_500, 600 to R.string.weight_600,
+    700 to R.string.weight_700, 800 to R.string.weight_800, 900 to R.string.weight_900,
+)
