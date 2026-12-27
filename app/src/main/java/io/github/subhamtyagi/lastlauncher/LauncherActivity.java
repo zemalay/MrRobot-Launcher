@@ -60,7 +60,6 @@ import android.widget.Toast;
 import org.apmem.tools.layouts.FlowLayout;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -84,6 +83,7 @@ import io.github.subhamtyagi.lastlauncher.model.Shortcut;
 import io.github.subhamtyagi.lastlauncher.utils.CrashUtils;
 import io.github.subhamtyagi.lastlauncher.utils.DbUtils;
 import io.github.subhamtyagi.lastlauncher.utils.Gestures;
+import io.github.subhamtyagi.lastlauncher.utils.PickedFile;
 import io.github.subhamtyagi.lastlauncher.utils.ShortcutUtils;
 import io.github.subhamtyagi.lastlauncher.views.textview.AppTextView;
 
@@ -731,14 +731,14 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
 
             case RESTORE_REQUEST:
 
-                Uri uri = data.getData();
                 ContentResolver cr = getContentResolver();
                 try {
+                    Uri uri = PickedFile.requireExternal(this, data.getData());
                     boolean b = DbUtils.loadDbFromFile(cr.openInputStream(uri));
                     if (b) {
                         recreate();
                     }
-                } catch (FileNotFoundException e) {
+                } catch (IOException e) {
                     e.printStackTrace();
                 }
                 break;
@@ -758,7 +758,7 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
                     ContentResolver cr1 = getContentResolver();
 
                     File fontFile = new File(getFilesDir(), "font.ttf");
-                    try (InputStream inputFontStream = cr1.openInputStream(uri1);
+                    try (InputStream inputFontStream = cr1.openInputStream(PickedFile.requireExternal(this, uri1));
                          OutputStream out = new FileOutputStream(fontFile);) {
                         byte[] buf = new byte[1024];
                         int len;
@@ -782,9 +782,9 @@ public class LauncherActivity extends Activity implements View.OnClickListener,
 
             case BACKUP_REQUEST:
 
-                Uri uri2 = data.getData();
                 ObjectOutputStream output = null;
                 try {
+                    Uri uri2 = PickedFile.requireExternal(this, data.getData());
                     ParcelFileDescriptor pfd = this.getContentResolver().openFileDescriptor(uri2, "w");
                     FileOutputStream fileOutputStream = new FileOutputStream(pfd.getFileDescriptor());
                     output = new ObjectOutputStream(fileOutputStream);
