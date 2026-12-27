@@ -1,0 +1,275 @@
+package io.github.zemalay.mrrobot.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
+import io.github.zemalay.mrrobot.R
+import io.github.zemalay.mrrobot.data.Bars
+import io.github.zemalay.mrrobot.data.Look
+import io.github.zemalay.mrrobot.ui.Layer
+import java.text.Normalizer
+
+/** Covers the lower part of the screen and leaves the page visible above it. */
+@Composable
+fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(
+    Modifier.fillMaxSize(),
+) {
+    val full = constraints.maxHeight
+    val limit = maxOf(maxHeight * 0.55f, 320.dp)
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .layout { content, room ->
+                    // Above a keyboard, leave some of the page visible to see what a typed value does
+                    val most = if (room.maxHeight == full) limit.roundToPx()
+                    else maxOf((room.maxHeight * 0.65f).toInt(), 200.dp.roundToPx())
+                    val placed = content.measure(room.copy(minHeight = 0, maxHeight = minOf(most, room.maxHeight)))
+                    layout(placed.width, placed.height) { placed.place(0, 0) }
+                }
+                .background(Ink.background)
+                .drawBehind { drawLine(Ink.quiet, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+                .pointerInput(Unit) { detectTapGestures {} } // a tap beside a control must not reach the page
+                .semantics { paneTitle = title }
+                .windowInsetsPadding(
+                    WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                )
+                .padding(horizontal = 20.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun Title(text: String, onReset: (() -> Unit)? = null) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    BasicText(">_ $text", Modifier.weight(1f).semantics { heading() }, style = Ink.text.copy(color = Ink.red))
+    if (onReset != null) ActionText(stringResource(R.string.reset), spoken = stringResource(R.string.reset_what, text), onClick = onReset)
+}
+
+@Composable
+fun NameActionsPanel(name: String, onInfo: () -> Unit, onSettings: () -> Unit) = Panel(name) {
+    Title(name)
+    ActionText(stringResource(R.string.app_info), Modifier.fillMaxWidth(), onClick = onInfo)
+    ActionText(stringResource(R.string.launcher_settings), Modifier.fillMaxWidth(), onClick = onSettings)
+}
+
+@Composable
+fun SettingsPanel(
+    layer: Layer.Settings,
+    search: String,
+    now: Situation,
+    onSearch: (String) -> Unit,
+    onGo: (Layer.Settings) -> Unit,
+    onChange: ((Look) -> Look) -> Unit,
+    onTask: (Task) -> Unit,
+) {
+    val name = stringResource(layer.section?.title ?: R.string.settings)
+    Panel(name) {
+        val row: @Composable (Setting) -> Unit = { setting ->
+            key(setting.title) {
+                SettingRow(
+                    setting, now, isOpen = layer.open == setting.title,
+                    onOpen = { onGo(layer.copy(open = if (it) setting.title else null)) }, onChange, onTask,
+                )
+            }
+        }
+        if (layer.section != null) {
+            val settings = allSettings.filter { it.section == layer.section }
+            val changed = settings.mapNotNull { it.control.prop }.filter { it.changed(now.look) }
+            Title(name, onReset = if (changed.isEmpty()) null else ({ onChange { changed.fold(it) { look, prop -> prop.reset(look) } } }))
+            Scrolling(layer.section) { settings.filter { it.shown(now) }.forEach { row(it) } }
+        } else {
+            Title(name)
+            Scrolling(null) {
+                BasicText(stringResource(R.string.search), style = Ink.small)
+                ValueField(stringResource(R.string.search), search, KeyboardType.Text, { it == search }, Modifier.fillMaxWidth(), onType = onSearch)
+                if (search.isBlank()) {
+                    Section.entries.forEach { SectionRow(it, now) { onGo(Layer.Settings(it)) } }
+                    ResetEverything { onChange { Look() } }
+                } else {
+                    val texts = LocalResources.current
+                    val wanted = plain(search)
+                    val found = allSettings.filter { setting ->
+                        val words = listOfNotNull(setting.section.title, setting.title, setting.about)
+                        setting.shown(now) && words.any { wanted in plain(texts.getString(it)) }
+                    }
+                    if (found.isEmpty()) BasicText(stringResource(R.string.search_nothing), Modifier.padding(vertical = 12.dp), style = Ink.text)
+                    found.forEach { row(it) }
+                }
+            }
+        }
+    }
+}
+
+/** Each screen of the panel starts at its own top. */
+@Composable
+private fun Scrolling(id: Any?, content: @Composable ColumnScope.() -> Unit) = key(id) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp), content = content)
+}
+
+private val marks = Regex("\\p{Mn}+")
+
+/** Lower case, without accents. */
+private fun plain(text: String) = Normalizer.normalize(text.trim(), Normalizer.Form.NFD).replace(marks, "").lowercase()
+
+@Composable
+private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
+    val summary = when (section) {
+        Section.TEXT -> {
+            val size = "${allSettings.first { it.title == R.string.set_size }.control.prop!!.get(now.look).let { (it as Float).toInt() }} ${stringResource(R.string.unit_sp)}"
+            val font = (allSettings.first { it.title == R.string.set_font }.control as Control.Choice<*>).options(now)
+                .first { it.value == now.look.text.font }
+            "${font.text ?: stringResource(font.label)}, $size"
+        }
+        Section.COLORS -> now.look.colors.run { "${hexOf(text)}, ${hexOf(accent)}, ${hexOf(background)}" }
+        Section.BARS -> stringResource(
+            when (now.look.bars) {
+                Bars(hideStatus = false, hideNavigation = false) -> R.string.bars_shown
+                Bars(hideStatus = true, hideNavigation = true) -> R.string.bars_hidden
+                Bars(hideStatus = true, hideNavigation = false) -> R.string.bars_status_hidden
+                else -> R.string.bars_navigation_hidden
+            },
+        )
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val title = stringResource(section.title)
+        ActionText("$title   ", spoken = "$title, $summary", color = Ink.bright, onClick = onOpen)
+        // Part of the same target for fingers; the title already speaks it
+        Box(Modifier.weight(1f).pointerInput(section) { detectTapGestures { onOpen() } }.clearAndSetSemantics {}.heightIn(min = 48.dp), Alignment.CenterStart) {
+            BasicText(summary, maxLines = 1, style = Ink.small)
+        }
+    }
+}
+
+@Composable
+private fun ResetEverything(onReset: () -> Unit) {
+    var asked by remember { mutableStateOf(false) }
+    ActionText(
+        stringResource(if (asked) R.string.reset_everything_sure else R.string.reset_everything),
+        Modifier.fillMaxWidth(), color = if (asked) Ink.red else Ink.normal,
+    ) {
+        if (asked) onReset()
+        asked = !asked
+    }
+}
+
+@Composable
+private fun SettingRow(
+    setting: Setting, now: Situation, isOpen: Boolean, onOpen: (Boolean) -> Unit,
+    onChange: ((Look) -> Look) -> Unit, onTask: (Task) -> Unit,
+) {
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(isOpen) {
+        if (isOpen) {
+            withFrameNanos {} // the picker needs its size first
+            view.bringIntoView()
+        }
+    }
+    Column(Modifier.bringIntoViewRequester(view).padding(bottom = 8.dp)) {
+        val title = stringResource(setting.title)
+        val prop = setting.control.prop
+        val control = setting.control
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val rest = Modifier.weight(1f)
+            when (control) {
+                is Control.Toggle -> ToggleRow(title, control.prop.get(now.look), rest) { on -> onChange { control.prop.set(it, on) } }
+                is Control.Action -> ActionText(title, rest) { onTask(control.task) }
+                is Control.ColorValue -> {
+                    val argb = control.prop.get(now.look)
+                    Box(Modifier.size(24.dp).background(Color(argb or (255 shl 24))).drawBehind { drawRect(Ink.quiet, style = Stroke(1.dp.toPx())) })
+                    ActionText("  $title   ${hexOf(argb)}", rest, spoken = "$title, ${hexOf(argb)}") { onOpen(!isOpen) }
+                }
+                else -> BasicText(title, rest, style = Ink.text)
+            }
+            if (prop != null && prop.changed(now.look)) {
+                ActionText(stringResource(R.string.reset), color = Ink.quiet, spoken = stringResource(R.string.reset_what, title)) { onChange(prop::reset) }
+            }
+        }
+        setting.about?.let { BasicText(stringResource(it), style = Ink.small) }
+        if (setting.title == R.string.set_text_color && hardToRead(now.look)) {
+            BasicText(stringResource(R.string.hard_to_read), style = Ink.small.copy(color = Ink.red))
+        }
+        when (control) {
+            is Control.Choice<*> -> Choices(control, now, onChange)
+            is Control.Slider -> SliderRow(title, control.prop.get(now.look), control.range, control.step, stringResource(control.unit)) { value ->
+                onChange { control.prop.set(it, value) }
+            }
+            is Control.ColorValue -> if (isOpen) ColorPicker(control.prop.get(now.look)) { value -> onChange { control.prop.set(it, value) } }
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun <T> Choices(control: Control.Choice<T>, now: Situation, onChange: ((Look) -> Look) -> Unit) = FlowRow(
+    Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(20.dp),
+) {
+    val current = control.current(now)
+    control.options(now).forEach { option ->
+        ChoiceItem(option.text ?: stringResource(option.label), option.value == current, option.family) {
+            onChange { control.prop.set(it, option.value) }
+        }
+    }
+}
+
+/** Only a warning, and only when the background is solid enough to judge. */
+private fun hardToRead(look: Look): Boolean {
+    val background = look.colors.background
+    if (background ushr 24 < 128) return false
+    return ColorUtils.calculateContrast(look.colors.text, background or (255 shl 24)) < 3
+}

@@ -2,6 +2,13 @@
 
 Status: approved by Geovannio on 2026-12-27. Items marked **(call)** are Claude's proposals, not things Geovannio asked for.
 
+> **Changed on 2026-12-28.** The [preferences proposal](2026-12-28-advanced-preferences-analysis.md) was approved and wins where the two differ:
+> - The first matching rule wins, not the last.
+> - "Ignore rules for size, position or everything" replaces freeze.
+> - Unit tests cover style resolving, layout and stored files. Everything else is still checked by hand.
+> - Phases 2, 4 and 5 below are replaced by its seven phases, except for lock, notification panel, app shortcuts, pinned shortcuts and the GitHub release, which come afterwards. The `>_` prompt follows its phase 3.
+> - The background pattern editor stays out.
+
 ## Intent
 
 Geovannio has used ap15 as a daily launcher for three years, feels it has stood still, and wants a launcher of their own: ap15's idea, on current Android, easy to maintain, and light. "Light" is the signature.
@@ -76,7 +83,7 @@ If phase 1 misses a budget, stop and decide before adding features.
 - **Home button while on home:** closes any open layer and scrolls to the top. **Back** closes the open layer and otherwise does nothing.
 - **Settings:** text controls in the launcher's own style, such as `[x] hide status bar`, with correct accessibility roles.
 - **Default look (picked by Geovannio):** names A to Z, with the 30% most used larger and `#FF0000`, so each name stays in roughly the same place. Two tiers only; letter case is never changed. "Most used first" was the alternative and stays available as a preset.
-- **Colors and font (call):** black background, grey names, `#FF0000` accent, system monospace font. A wallpaper theme and a light theme are included. A font file can be picked.
+- **Colors and font (call):** black background, grey names, `#FF0000` accent, the phone's own font. A wallpaper theme and a light theme are included. Settings offers two bundled fonts, JetBrains Mono and VT323, and a font file can be picked.
 - **Icon:** the hood and `>_` redrawn as a vector, with adaptive and monochrome versions. Sources: `docs/brand/logo-icon.png` and `docs/brand/logo-wordmark.webp`. The prompt mark in the supplied icon is near-white, so it only shows on a dark background; the icon background is black.
 
 ## Rules engine
@@ -159,9 +166,9 @@ A home app that crashes at startup locks the user out, so startup must not depen
 Each phase is its own plan and pull request, and leaves an app that can be used daily.
 
 1. **Foundation:** new toolchain; old Java code, `flowlayout` and old store texts removed; app list with profiles, launching, home, back, insets, theme, name, icon; CI and budget measurements.
-2. **Rules and usage:** storage, score, presets, sorting, app menu, settings.
+2. **Rules and usage:** storage, score, presets, sorting, app menu, settings, fonts.
 3. **Prompt.**
-4. **ap15 extras:** notification marks, lock, notification panel, system bars, shadow, background, fonts.
+4. **ap15 extras:** notification marks, lock, notification panel, system bars, shadow, background.
 5. **Finish:** app shortcuts, pinned shortcuts, custom rule editor, backup, signed GitHub release.
 
 The signing key is created and stored by Geovannio, not by Claude, in phase 1 before the first daily use: Android refuses updates signed with a different key, so switching later would wipe settings and learned usage. Release builds are signed on their Mac; CI builds stay unsigned.

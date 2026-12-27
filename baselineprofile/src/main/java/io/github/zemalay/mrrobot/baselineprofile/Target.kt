@@ -12,11 +12,13 @@ import androidx.test.uiautomator.Until
 val targetAppId: String
     get() = checkNotNull(InstrumentationRegistry.getArguments().getString("targetAppId"))
 
-fun MacrobenchmarkScope.openLauncher() {
+/** [settings] replaces what the measured build has stored. */
+fun MacrobenchmarkScope.openLauncher(settings: String? = null) {
     startActivityAndWait(
         Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
-            .setClassName(packageName, "io.github.zemalay.mrrobot.ui.HomeActivity"),
+            .setClassName(packageName, "io.github.zemalay.mrrobot.ui.HomeActivity")
+            .putExtra("settings", settings),
     )
 }
 

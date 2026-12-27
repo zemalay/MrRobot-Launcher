@@ -3,6 +3,7 @@ import com.android.build.api.variant.BuildConfigField
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.baselineprofile)
 }
 
@@ -14,8 +15,8 @@ android {
         applicationId = "io.github.zemalay.mrrobot"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         // Benchmarks raise this to test a full page; 0 shows only real apps
         buildConfigField("int", "PAD_ENTRIES", "0")
     }
@@ -73,5 +74,7 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.compose)
     implementation(libs.profileinstaller)
+    implementation(libs.serialization.json)
+    testImplementation(libs.junit)
     baselineProfile(project(":baselineprofile"))
 }

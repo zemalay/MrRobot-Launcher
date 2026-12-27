@@ -8,6 +8,12 @@ sealed interface EntryKey {
 
     // Not produced yet; here so stored keys never have to change shape
     data class Shortcut(val pkg: String, val id: String, override val user: Long) : EntryKey
+
+    /** How this name is found in stored files. */
+    fun encode(): String = when (this) {
+        is App -> "app|$user|$component"
+        is Shortcut -> "shortcut|$user|$pkg|$id"
+    }
 }
 
 data class Entry(

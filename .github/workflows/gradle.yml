@@ -27,8 +27,8 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
-      - name: Build
-        run: ./gradlew :app:assembleDebug :app:assembleRelease
+      - name: Test and build
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
       - name: Check size and permissions
         run: ./scripts/check-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk
       - uses: actions/upload-artifact@v7

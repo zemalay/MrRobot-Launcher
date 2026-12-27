@@ -24,7 +24,20 @@ class HomeBenchmark {
 
     /** Budget: median timeToFullDisplayMs <= 500. Needs another app as the default home. */
     @Test
-    fun coldStart() = rule.measureRepeated(
+    fun coldStart() = coldStart("{}")
+
+    /** The same budget with a bundled font and the other settings of Red Shell. */
+    @Test
+    fun coldStartRedShell() = coldStart(
+        """{"look": {
+            "text": {"font": "JETBRAINS_MONO", "letterSpacing": 0.03, "letterCase": "LOWER"},
+            "colors": {"text": "#FFFFFFFF", "accent": "#FFFF0033"},
+            "bars": {"hideStatus": true, "hideNavigation": true},
+            "base": {"weight": 500}
+        }}""",
+    )
+
+    private fun coldStart(settings: String) = rule.measureRepeated(
         packageName = targetAppId,
         metrics = listOf(StartupTimingMetric()),
         compilationMode = compiled,
@@ -33,7 +46,7 @@ class HomeBenchmark {
         setupBlock = {
             assumeTrue("Set another home app first", device.launcherPackageName != packageName)
             if (iteration == 0) { // the very first start has no saved names yet; measure everyday starts
-                openLauncher()
+                openLauncher(settings)
                 waitForNames()
                 Thread.sleep(1_000)
             }
