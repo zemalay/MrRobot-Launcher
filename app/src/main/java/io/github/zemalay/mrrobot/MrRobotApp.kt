@@ -1,35 +1,28 @@
 package io.github.zemalay.mrrobot
 
 import android.app.Application
+import android.content.res.Configuration
 import io.github.zemalay.mrrobot.apps.AppRepository
 import io.github.zemalay.mrrobot.data.JsonFile
 import io.github.zemalay.mrrobot.data.JsonFormat
-import io.github.zemalay.mrrobot.data.LetterCase
+import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.Settings
 import io.github.zemalay.mrrobot.data.UsageLog
+import io.github.zemalay.mrrobot.data.settingsFormat
 import io.github.zemalay.mrrobot.data.valid
 import io.github.zemalay.mrrobot.ui.Fonts
-import io.github.zemalay.mrrobot.ui.LoadedFont
+import io.github.zemalay.mrrobot.ui.boldText
 import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.plus
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** Wires the app together by hand; everything here lives as long as the process. */
 class MrRobotApp : Application() {
 
     lateinit var apps: AppRepository
         private set
-
-    val settingsFormat = JsonFormat(Settings.serializer(), emptyList(), Settings::valid)
 
     lateinit var settings: JsonFile<Settings>
         private set
@@ -40,25 +33,27 @@ class MrRobotApp : Application() {
     lateinit var fonts: Fonts
         private set
 
-    /** The chosen font; null until it is ready. */
-    lateinit var font: StateFlow<LoadedFont?>
-        private set
-
-    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate() {
         super.onCreate()
         val scope = MainScope()
-        settings = JsonFile(File(noBackupFilesDir, "settings.json"), settingsFormat, Settings(), scope)
+        settings = JsonFile(File(noBackupFilesDir, "settings.json"), settingsFormat, Settings(), scope, Settings(firstLook()))
         usage = JsonFile(
             File(noBackupFilesDir, "usage.json"),
             JsonFormat(UsageLog.serializer(), emptyList(), UsageLog::valid), UsageLog(), scope,
         )
         fonts = Fonts(this)
-        font = settings.state.filterNotNull()
-            .map { it.look.text.copy(letterSpacing = 0f, letterCase = LetterCase.ORIGINAL) } // only the font matters
-            .distinctUntilChanged()
-            .mapLatest(fonts::load)
-            .stateIn(scope + Dispatchers.Default, SharingStarted.Eagerly, null)
+        // Early and in the background: the page waits for its font
+        scope.launch {
+            val now = settings.state.filterNotNull().first()
+            fonts.load(now.look.base, now.fonts, mayTidy = settings.intact)
+        }
         apps = AppRepository(this, scope, BuildConfig.PAD_ENTRIES)
     }
+
+    /** Used while there is no settings file. Before 0.3.0 none was written until something was changed. */
+    private fun firstLook() =
+        if (File(noBackupFilesDir, "names").exists()) Look.beforeTypography else newLook(resources.configuration)
 }
+
+/** What a new install shows and what "reset" returns to. The phone's bold text setting decides over our own weight. */
+fun newLook(phone: Configuration) = Look().let { if (phone.boldText > 0) it.copy(base = it.base.copy(weight = null)) else it }

@@ -34,6 +34,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -47,9 +49,15 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
@@ -57,7 +65,11 @@ import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.data.Bars
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.ui.Layer
+import io.github.zemalay.mrrobot.ui.Layers
 import java.text.Normalizer
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Covers the lower part of the screen and leaves the page visible above it. */
 @Composable
@@ -92,12 +104,13 @@ fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) = BoxWithC
 }
 
 @Composable
-private fun Title(text: String, onReset: (() -> Unit)? = null) = Row(
+private fun Title(text: String, unsaved: Boolean = false, onReset: (() -> Unit)? = null) = Row(
     Modifier.fillMaxWidth().heightIn(min = 48.dp),
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    BasicText(">_ $text", Modifier.weight(1f).semantics { heading() }, style = Ink.text.copy(color = Ink.red))
+    BasicText(">_ $text", Modifier.semantics { heading() }, style = Ink.text.copy(color = Ink.red))
+    BasicText(if (unsaved) stringResource(R.string.unsaved) else "", Modifier.weight(1f).padding(start = 12.dp), style = Ink.small)
     if (onReset != null) ActionText(stringResource(R.string.reset), spoken = stringResource(R.string.reset_what, text), onClick = onReset)
 }
 
@@ -111,55 +124,132 @@ fun NameActionsPanel(name: String, onInfo: () -> Unit, onSettings: () -> Unit) =
 @Composable
 fun SettingsPanel(
     layer: Layer.Settings,
-    search: String,
+    layers: Layers,
     now: Situation,
-    onSearch: (String) -> Unit,
-    onGo: (Layer.Settings) -> Unit,
     onChange: ((Look) -> Look) -> Unit,
+    onApply: () -> Unit,
+    onResetAll: () -> Unit,
     onTask: (Task) -> Unit,
 ) {
-    val name = stringResource(layer.section?.title ?: R.string.settings)
+    val name = stringResource(if (layer.open == R.string.set_font) R.string.set_font else layer.section?.title ?: R.string.settings)
+    val unsaved = layers.draft != null
     Panel(name) {
-        val row: @Composable (Setting) -> Unit = { setting ->
-            key(setting.title) {
-                SettingRow(
-                    setting, now, isOpen = layer.open == setting.title,
-                    onOpen = { onGo(layer.copy(open = if (it) setting.title else null)) }, onChange, onTask,
-                )
+        val bar = layer.section == Section.TEXT || unsaved
+        if (!layers.folded || !bar) Screen(name, layer, layers, now, onChange, onResetAll, onTask)
+        if (bar) DraftBar(layers, onApply)
+    }
+}
+
+@Composable
+private fun ColumnScope.Screen(
+    name: String,
+    layer: Layer.Settings,
+    layers: Layers,
+    now: Situation,
+    onChange: ((Look) -> Look) -> Unit,
+    onResetAll: () -> Unit,
+    onTask: (Task) -> Unit,
+) {
+    val unsaved = layers.draft != null
+    val row: @Composable (Setting) -> Unit = { setting ->
+        key(setting.title) {
+            SettingRow(
+                setting, now, isOpen = layer.open == setting.title,
+                onOpen = { layers.top = layer.copy(open = if (it) setting.title else null) }, onChange, onTask,
+            )
+        }
+    }
+    if (layer.open == R.string.set_font) {
+        val font = (allSettings.first { it.title == R.string.set_font }.control as Control.FontId).prop
+        Title(name, unsaved, onReset = if (font.changed(now)) ({ onChange { font.reset(it, now.fresh) } }) else null)
+        Scrolling(layer.open) { FontList(now, { id -> onChange { font.set(it, id) } }, { onTask(Task.PICK_FONT) }) }
+    } else if (layer.section != null) {
+        val settings = allSettings.filter { it.section == layer.section }
+        val changed = settings.mapNotNull { it.control.prop }.filter { it.changed(now) }
+        Title(name, unsaved, onReset = if (changed.isEmpty()) null else ({ onChange { changed.fold(it) { look, prop -> prop.reset(look, now.fresh) } } }))
+        Scrolling(layer.section) {
+            val (more, first) = settings.filter { it.shown(now) }.partition { it.more }
+            first.forEach { row(it) }
+            if (more.isNotEmpty()) {
+                var open by rememberSaveable { mutableStateOf(false) }
+                ActionText(stringResource(if (open) R.string.less else R.string.more), Modifier.fillMaxWidth(), color = Ink.quiet) { open = !open }
+                if (open) more.forEach { row(it) }
             }
         }
-        if (layer.section != null) {
-            val settings = allSettings.filter { it.section == layer.section }
-            val changed = settings.mapNotNull { it.control.prop }.filter { it.changed(now.look) }
-            Title(name, onReset = if (changed.isEmpty()) null else ({ onChange { changed.fold(it) { look, prop -> prop.reset(look) } } }))
-            Scrolling(layer.section) { settings.filter { it.shown(now) }.forEach { row(it) } }
-        } else {
-            Title(name)
-            Scrolling(null) {
-                BasicText(stringResource(R.string.search), style = Ink.small)
-                ValueField(stringResource(R.string.search), search, KeyboardType.Text, { it == search }, Modifier.fillMaxWidth(), onType = onSearch)
-                if (search.isBlank()) {
-                    Section.entries.forEach { SectionRow(it, now) { onGo(Layer.Settings(it)) } }
-                    ResetEverything { onChange { Look() } }
-                } else {
-                    val texts = LocalResources.current
-                    val wanted = plain(search)
-                    val found = allSettings.filter { setting ->
-                        val words = listOfNotNull(setting.section.title, setting.title, setting.about)
-                        setting.shown(now) && words.any { wanted in plain(texts.getString(it)) }
-                    }
-                    if (found.isEmpty()) BasicText(stringResource(R.string.search_nothing), Modifier.padding(vertical = 12.dp), style = Ink.text)
-                    found.forEach { row(it) }
+    } else {
+        Title(name, unsaved)
+        Scrolling(null) {
+            BasicText(stringResource(R.string.search), style = Ink.small)
+            val search = layers.search
+            ValueField(stringResource(R.string.search), search, KeyboardType.Text, { it == search }, Modifier.fillMaxWidth()) { layers.search = it }
+            if (search.isBlank()) {
+                Section.entries.forEach { SectionRow(it, now) { layers.top = Layer.Settings(it) } }
+                ResetEverything(onResetAll)
+            } else {
+                val texts = LocalResources.current
+                val wanted = plain(search)
+                val found = allSettings.filter { setting ->
+                    val words = listOfNotNull(setting.section.title, setting.title, setting.about)
+                    setting.shown(now) && words.any { wanted in plain(texts.getString(it)) }
                 }
+                if (found.isEmpty()) BasicText(stringResource(R.string.search_nothing), Modifier.padding(vertical = 12.dp), style = Ink.text)
+                found.forEach { row(it) }
             }
         }
     }
 }
 
+/** Decides what becomes of the draft, and shows more of the page. */
+@Composable
+private fun DraftBar(layers: Layers, onApply: () -> Unit) = FlowRow(
+    Modifier.fillMaxWidth().drawBehind { if (!layers.folded) drawLine(Ink.line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) },
+    horizontalArrangement = Arrangement.SpaceBetween,
+) {
+    val unsaved = layers.draft != null
+    val gap = Modifier.padding(end = 10.dp) // keeps large text apart
+    ActionText(stringResource(R.string.apply), gap, color = Ink.red, enabled = unsaved, onClick = onApply)
+    ActionText(stringResource(R.string.cancel), gap, enabled = unsaved) { layers.draft = null }
+    val before = stringResource(R.string.compare_about)
+    val scope = rememberCoroutineScope()
+    Box(
+        gap
+            .heightIn(min = 48.dp)
+            .then(
+                if (!unsaved) Modifier.semantics { disabled() } else Modifier
+                    .pointerInput(Unit) {
+                        detectTapGestures(onPress = {
+                            layers.comparing = true
+                            try {
+                                awaitRelease()
+                            } finally {
+                                layers.comparing = false
+                            }
+                        })
+                    }
+                    .semantics { // a screen reader cannot hold it
+                        onClick(before) {
+                            scope.launch {
+                                layers.comparing = true
+                                delay(3_000)
+                                layers.comparing = false
+                            }
+                            true
+                        }
+                    },
+            )
+            .semantics { role = Role.Button },
+        Alignment.CenterStart,
+    ) { BasicText(stringResource(R.string.compare), style = Ink.text.copy(color = if (unsaved) Ink.bright else Ink.off)) }
+    ActionText(stringResource(if (layers.folded) R.string.show_panel else R.string.hide_panel), gap, spoken = stringResource(if (layers.folded) R.string.show_panel_about else R.string.hide_panel_about)) { layers.folded = !layers.folded }
+    ActionText("Aa", gap.semantics { toggleableState = ToggleableState(layers.characters) }, spoken = stringResource(R.string.show_characters), color = if (layers.characters) Ink.red else Ink.bright) {
+        layers.characters = !layers.characters
+    }
+}
+
 /** Each screen of the panel starts at its own top. */
 @Composable
-private fun Scrolling(id: Any?, content: @Composable ColumnScope.() -> Unit) = key(id) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp), content = content)
+private fun ColumnScope.Scrolling(id: Any?, content: @Composable ColumnScope.() -> Unit) = key(id) {
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), content = content)
 }
 
 private val marks = Regex("\\p{Mn}+")
@@ -170,12 +260,7 @@ private fun plain(text: String) = Normalizer.normalize(text.trim(), Normalizer.F
 @Composable
 private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
     val summary = when (section) {
-        Section.TEXT -> {
-            val size = "${allSettings.first { it.title == R.string.set_size }.control.prop!!.get(now.look).let { (it as Float).toInt() }} ${stringResource(R.string.unit_sp)}"
-            val font = (allSettings.first { it.title == R.string.set_font }.control as Control.Choice<*>).options(now)
-                .first { it.value == now.look.text.font }
-            "${font.text ?: stringResource(font.label)}, $size"
-        }
+        Section.TEXT -> "${fontName(now)}, ${now.drawn.sp.roundToInt()} ${stringResource(R.string.unit_sp)}"
         Section.COLORS -> now.look.colors.run { "${hexOf(text)}, ${hexOf(accent)}, ${hexOf(background)}" }
         Section.BARS -> stringResource(
             when (now.look.bars) {
@@ -201,7 +286,7 @@ private fun ResetEverything(onReset: () -> Unit) {
     var asked by remember { mutableStateOf(false) }
     ActionText(
         stringResource(if (asked) R.string.reset_everything_sure else R.string.reset_everything),
-        Modifier.fillMaxWidth(), color = if (asked) Ink.red else Ink.normal,
+        Modifier.fillMaxWidth(), color = if (asked) Ink.red else Ink.bright,
     ) {
         if (asked) onReset()
         asked = !asked
@@ -234,19 +319,27 @@ private fun SettingRow(
                     Box(Modifier.size(24.dp).background(Color(argb or (255 shl 24))).drawBehind { drawRect(Ink.quiet, style = Stroke(1.dp.toPx())) })
                     ActionText("  $title   ${hexOf(argb)}", rest, spoken = "$title, ${hexOf(argb)}") { onOpen(!isOpen) }
                 }
-                else -> BasicText(title, rest, style = Ink.text)
+                is Control.FontId -> ActionText("$title   ${fontName(now)}   >", rest, spoken = "$title, ${fontName(now)}") { onOpen(true) }
+                is Control.Slider -> {
+                    BasicText(title, rest, style = Ink.text)
+                    SliderValue(title, control.current(now), control.range(now), control.step, stringResource(control.unit)) { value ->
+                        onChange { control.prop.set(it, value) }
+                    }
+                }
+                is Control.Choice<*> -> BasicText(title, rest, style = Ink.text)
             }
-            if (prop != null && prop.changed(now.look)) {
-                ActionText(stringResource(R.string.reset), color = Ink.quiet, spoken = stringResource(R.string.reset_what, title)) { onChange(prop::reset) }
+            if (prop != null && prop.changed(now)) {
+                ActionText("   " + stringResource(R.string.reset), color = Ink.quiet, spoken = stringResource(R.string.reset_what, title)) { onChange { prop.reset(it, now.fresh) } }
             }
         }
         setting.about?.let { BasicText(stringResource(it), style = Ink.small) }
+        setting.note(now)?.let { BasicText(stringResource(it), style = Ink.small) }
         if (setting.title == R.string.set_text_color && hardToRead(now.look)) {
             BasicText(stringResource(R.string.hard_to_read), style = Ink.small.copy(color = Ink.red))
         }
         when (control) {
             is Control.Choice<*> -> Choices(control, now, onChange)
-            is Control.Slider -> SliderRow(title, control.prop.get(now.look), control.range, control.step, stringResource(control.unit)) { value ->
+            is Control.Slider -> SliderRow(title, control.current(now), control.range(now), control.step) { value ->
                 onChange { control.prop.set(it, value) }
             }
             is Control.ColorValue -> if (isOpen) ColorPicker(control.prop.get(now.look)) { value -> onChange { control.prop.set(it, value) } }
@@ -261,7 +354,7 @@ private fun <T> Choices(control: Control.Choice<T>, now: Situation, onChange: ((
 ) {
     val current = control.current(now)
     control.options(now).forEach { option ->
-        ChoiceItem(option.text ?: stringResource(option.label), option.value == current, option.family) {
+        ChoiceItem(stringResource(option.label), option.value == current) {
             onChange { control.prop.set(it, option.value) }
         }
     }

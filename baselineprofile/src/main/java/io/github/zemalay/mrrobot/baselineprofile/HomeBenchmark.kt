@@ -24,17 +24,29 @@ class HomeBenchmark {
 
     /** Budget: median timeToFullDisplayMs <= 500. Needs another app as the default home. */
     @Test
-    fun coldStart() = coldStart("{}")
+    fun coldStart() = coldStart("""{"version": 2}""")
 
     /** The same budget with a bundled font and the other settings of Red Shell. */
     @Test
     fun coldStartRedShell() = coldStart(
-        """{"look": {
-            "text": {"font": "JETBRAINS_MONO", "letterSpacing": 0.03, "letterCase": "LOWER"},
+        """{"version": 2, "look": {
             "colors": {"text": "#FFFFFFFF", "accent": "#FFFF0033"},
             "bars": {"hideStatus": true, "hideNavigation": true},
-            "base": {"weight": 500}
+            "base": {
+                "font": "builtin:jetbrains-mono", "weight": 500, "size": {"type": "fixed", "sp": 22},
+                "letterSpacing": 0.03, "letterCase": "LOWER", "lineHeight": 1.35, "ligatures": false
+            }
         }}""",
+    )
+
+    /** The largest bundled font, at a weight that has to be worked out from its file, with every effect. */
+    @Test
+    fun coldStartHeavy() = coldStart(
+        """{"version": 2, "look": {"base": {
+            "font": "builtin:inter", "weight": 537, "size": {"type": "fixed", "sp": 22}, "letterSpacing": 0.03,
+            "letterCase": "TITLE", "lineHeight": 1.35, "slanted": true, "underline": true,
+            "shadow": {"on": true, "color": "#FFFF0033", "blur": 8}
+        }}}""",
     )
 
     private fun coldStart(settings: String) = rule.measureRepeated(

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">MrRobot Launcher</string>
     <string name="set_home">&gt;_ set as home app</string>
     <string name="second_copy">%1$s, second copy</string>
@@ -18,20 +18,61 @@
     <string name="reset_everything">reset everything</string>
     <string name="reset_everything_sure">tap again to reset everything</string>
     <string name="section_text">text</string>
+    <string name="unsaved">not applied yet</string>
+    <string name="apply">apply</string>
+    <string name="cancel" tools:ignore="ButtonCase">cancel</string>
+    <string name="compare">compare</string>
+    <string name="compare_about">show the applied text settings</string>
+    <string name="hide_panel">full</string>
+    <string name="show_panel">panel</string>
+    <string name="hide_panel_about">show the whole page</string>
+    <string name="show_panel_about">show the settings again</string>
+    <string name="show_characters">letters and signs instead of names</string>
+    <string name="more">+ more</string>
+    <string name="less">- less</string>
+    <string name="less_of">less %1$s</string>
+    <string name="more_of">more %1$s</string>
     <string name="section_colors">colors</string>
     <string name="section_bars">system bars</string>
     <string name="set_font">font</string>
     <string name="font_phone">phone\'s font</string>
+    <string name="font_sans">phone\'s sans serif</string>
+    <string name="font_serif">phone\'s serif</string>
+    <string name="font_mono">phone\'s monospace</string>
+    <string name="font_missing">the font file is missing; the phone\'s font stands in</string>
+    <string name="fonts_system">system</string>
+    <string name="fonts_developer">developer</string>
+    <string name="fonts_terminal">terminal</string>
+    <string name="fonts_modern">modern</string>
+    <string name="fonts_cyberpunk">cyberpunk</string>
+    <string name="fonts_minimalist">minimalist</string>
+    <string name="fonts_custom">custom</string>
+    <string name="origin_phone">on this phone</string>
+    <string name="origin_built_in">built-in</string>
+    <string name="origin_imported">imported</string>
+    <string name="weights_range">%1$d to %2$d</string>
     <string name="set_font_file">font from a file…</string>
     <string name="set_font_file_about">.ttf or .otf, up to 10 MB</string>
     <string name="set_size">text size</string>
     <string name="set_weight">weight</string>
-    <string name="set_weight_about">automatic follows the phone\'s bold text setting</string>
+    <string name="set_weight_auto">automatic weight</string>
+    <string name="set_weight_auto_about">follows the phone\'s bold text setting</string>
+    <string name="set_weight_steps">weight of this font</string>
     <string name="set_spacing">letter spacing</string>
     <string name="set_case">letter case</string>
     <string name="case_original">Original</string>
     <string name="case_lower">lower</string>
     <string name="case_upper">UPPER</string>
+    <string name="case_title">Title Case</string>
+    <string name="case_sentence">Sentence case</string>
+    <string name="set_line_auto">automatic line height</string>
+    <string name="set_line">line height</string>
+    <string name="set_line_note">shows with larger text, or when a name needs two lines</string>
+    <string name="set_slanted">slanted</string>
+    <string name="set_underline">underline</string>
+    <string name="set_strike">strikethrough</string>
+    <string name="set_ligatures">ligatures</string>
+    <string name="set_ligatures_about">draws signs such as -&gt; or != as one</string>
     <string name="set_shadow">text shadow</string>
     <string name="set_shadow_color">shadow color</string>
     <string name="set_shadow_blur">shadow blur</string>
@@ -50,15 +91,11 @@
     <string name="bars_hidden">both hidden</string>
     <string name="bars_status_hidden">status bar hidden</string>
     <string name="bars_navigation_hidden">navigation bar hidden</string>
-    <string name="weight_auto">automatic</string>
-    <string name="weight_100">thin</string>
-    <string name="weight_200">extra light</string>
-    <string name="weight_300">light</string>
     <string name="weight_400">regular</string>
     <string name="weight_500">medium</string>
-    <string name="weight_600">semi bold</string>
     <string name="weight_700">bold</string>
-    <string name="weight_800">extra bold</string>
+    <string name="unit_none" translatable="false" />
+    <string name="unit_times" translatable="false">×</string>
     <string name="unit_sp">sp</string>
     <string name="unit_em">em</string>
     <string name="unit_dp">dp</string>

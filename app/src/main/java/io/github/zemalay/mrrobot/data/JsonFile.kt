@@ -24,6 +24,7 @@ class JsonFile<T : Any>(
     private val format: JsonFormat<T>,
     private val default: T,
     private val scope: CoroutineScope,
+    private val first: T = default, // while there is no file yet
 ) {
     private val atomic = AtomicFile(file)
     private val _state = MutableStateFlow<T?>(null)
@@ -39,13 +40,23 @@ class JsonFile<T : Any>(
     @Volatile
     private var written: T? = null
 
+    @Volatile
+    private var unread = false
+
+    private val bad = File("${file.path}.bad")
+
+    /** False once a file was damaged or could not be read: what it refers to must then be kept. */
+    val intact get() = !unread && !bad.exists()
+
     init {
         scope.launch(Dispatchers.IO) {
-            val read = read()
+            val isNew = !file.exists() && !File("${file.path}.bak").exists()
+            val read = if (isNew) first else read()
             synchronized(lock) {
                 _state.value = early.fold(read) { value, change -> change(value) }
                 early.clear()
             }
+            if (isNew) write() // so a later version can tell what this one showed
         }
     }
 
@@ -67,9 +78,10 @@ class JsonFile<T : Any>(
 
     private fun read(): T {
         val text = try {
-            if (!file.exists() && !File("${file.path}.bak").exists()) null else atomic.readFully().decodeToString()
+            atomic.readFully().decodeToString()
         } catch (e: Exception) {
             Log.e(TAG, "Cannot read ${file.name}", e)
+            unread = true
             null
         }
         if (text == null) return default.also { written = it } // leave the file alone until something changes
@@ -79,7 +91,7 @@ class JsonFile<T : Any>(
         }
         Log.e(TAG, "${file.name} is damaged, starting with defaults")
         try {
-            file.copyTo(File("${file.path}.bad"), overwrite = true)
+            file.copyTo(bad, overwrite = true)
         } catch (e: Exception) {
             Log.e(TAG, "Cannot keep a copy of ${file.name}", e)
         }
@@ -91,6 +103,7 @@ class JsonFile<T : Any>(
         if (value == null || value == written) return@withLock
         var stream: FileOutputStream? = null
         try {
+            if (unread && file.renameTo(bad)) unread = false // its content may still be good
             stream = atomic.startWrite()
             stream.write(format.write(value).encodeToByteArray())
             atomic.finishWrite(stream)

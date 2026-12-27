@@ -1,5 +1,6 @@
 package io.github.zemalay.mrrobot.model
 
+import java.util.Locale
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -16,7 +17,35 @@ data class Style(
     val color: Tint? = null,
     val weight: Int? = null,
     val shadow: Shadow? = null,
+    val font: String? = null, // "system:default", "builtin:inter", "imported:" and its file
+    val letterSpacing: Float? = null, // em
+    val letterCase: LetterCase? = null,
+    val lineHeight: Float? = null, // times the size; 0 leaves it to the font
+    val slanted: Boolean? = null,
+    val underline: Boolean? = null,
+    val strike: Boolean? = null,
+    val ligatures: Boolean? = null,
 )
+
+enum class LetterCase {
+    ORIGINAL, LOWER, UPPER, TITLE, SENTENCE;
+
+    fun apply(text: String, locale: Locale): String = when (this) {
+        ORIGINAL -> text
+        LOWER -> text.lowercase(locale)
+        UPPER -> text.uppercase(locale)
+        TITLE -> wordStart.replace(text) { it.value.uppercase(locale) } // the rest stays, so GitHub keeps its H
+        SENTENCE -> text.lowercase(locale).let { low ->
+            val first = low.indexOfFirst(Char::isLetterOrDigit)
+            if (first < 0) low else low.replaceRange(first, first + 1, low[first].toString().uppercase(locale))
+        }
+    }
+
+    private companion object {
+        /** The first letter of a word, after signs such as a bracket but not after a digit. */
+        val wordStart = Regex("(?<![\\p{L}\\p{N}\\p{M}'’])\\p{Ll}")
+    }
+}
 
 // Sealed although small: sizes and colors that follow usage join later without changing the file's shape
 @Serializable

@@ -1,40 +1,41 @@
 package io.github.zemalay.mrrobot.data
 
 import io.github.zemalay.mrrobot.model.HexColor
+import io.github.zemalay.mrrobot.model.LetterCase
 import io.github.zemalay.mrrobot.model.Shadow
 import io.github.zemalay.mrrobot.model.Size
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.model.Tint
-import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
-data class Settings(val look: Look = Look())
+data class Settings(val look: Look = Look(), val fonts: List<FontFile> = emptyList())
 
 /** Everything that decides how the page looks, apart from changes to single apps. */
 @Serializable
 data class Look(
-    val text: TextLook = TextLook(),
     val colors: Colors = Colors(),
     val bars: Bars = Bars(),
-    val base: Style = Style(Size.Fixed(22f), Tint.Text, weight = null, Shadow()),
-)
-
-@Serializable
-data class TextLook(
-    val font: FontChoice = FontChoice.PHONE,
-    val fontFile: FontFile? = null,
-    val letterSpacing: Float = 0f, // em
-    val letterCase: LetterCase = LetterCase.ORIGINAL,
-)
-
-enum class FontChoice { PHONE, JETBRAINS_MONO, VT323, FILE }
+    val base: Style = Style(
+        Size.Fixed(22f), Tint.Text, weight = 500, Shadow(), font = "builtin:jetbrains-mono",
+        letterSpacing = 0.03f, letterCase = LetterCase.ORIGINAL, lineHeight = 1.35f,
+        slanted = false, underline = false, strike = false, ligatures = false,
+    ),
+) {
+    companion object {
+        /** What versions before 0.3.0 showed until something was changed. */
+        val beforeTypography = Look(base = Style())
+    }
+}
 
 /** An imported font: [id] is its file name in our storage, [name] what the user picked. */
 @Serializable
 data class FontFile(val id: String, val name: String)
-
-enum class LetterCase { ORIGINAL, LOWER, UPPER }
 
 @Serializable
 data class Colors(
@@ -48,31 +49,50 @@ data class Colors(
 data class Bars(val hideStatus: Boolean = false, val hideNavigation: Boolean = false)
 
 object Limits {
-    val sp = 8f..96f
-    val letterSpacing = -0.05f..0.3f
+    val sp = 8f..96f // what is accepted; the slider offers less
+    val letterSpacing = -0.1f..0.3f
+    val lineHeight = 1f..2.5f
     val blur = 0f..24f
     val offset = -12f..12f
 }
 
-fun Settings.valid() = copy(
-    look = look.copy(
-        text = look.text.run {
-            copy(
-                font = if (font == FontChoice.FILE && fontFile == null) FontChoice.PHONE else font,
-                letterSpacing = letterSpacing.coerceIn(Limits.letterSpacing),
-            )
-        },
-        base = look.base.valid(),
-    ),
-)
+val settingsFormat = JsonFormat(Settings.serializer(), listOf(::textIntoBase), Settings::valid)
 
-private fun Style.valid() = copy(
+/**
+ * Version 2: what was in look.text joins look.base, where single apps can override it. A missing value stays
+ * missing and is drawn as before, so the new defaults never reach an existing page.
+ */
+private fun textIntoBase(old: JsonObject): JsonObject {
+    val nothing = JsonObject(emptyMap())
+    val look = old["look"]?.jsonObject ?: nothing
+    val text = look["text"]?.jsonObject ?: nothing
+    val file = text["fontFile"] as? JsonObject
+    val font = when (text["font"]?.jsonPrimitive?.content) {
+        "JETBRAINS_MONO" -> "builtin:jetbrains-mono"
+        "VT323" -> "builtin:vt323"
+        "FILE" -> file?.get("id")?.jsonPrimitive?.content?.let { "imported:$it" }
+        else -> null
+    } ?: "system:default"
+    val base = (look["base"]?.jsonObject ?: nothing) + ("font" to JsonPrimitive(font)) +
+        text.filterKeys { it == "letterSpacing" || it == "letterCase" }
+    return JsonObject(
+        old + ("look" to JsonObject(look - "text" + ("base" to JsonObject(base)))) +
+            ("fonts" to JsonArray(listOfNotNull(file))),
+    )
+}
+
+fun Settings.valid() = copy(look = look.copy(base = look.base.valid(fonts)))
+
+private fun Style.valid(fonts: List<FontFile>) = copy(
     size = when (size) {
         is Size.Fixed -> Size.Fixed(size.sp.coerceIn(Limits.sp))
         null -> null
     },
-    weight = weight?.let { (it.coerceIn(100, 900) / 100f).roundToInt() * 100 },
+    weight = weight?.coerceIn(100, 900),
     shadow = shadow?.run {
         copy(blur = blur.coerceIn(Limits.blur), dx = dx.coerceIn(Limits.offset), dy = dy.coerceIn(Limits.offset))
     },
+    font = if (font?.startsWith("imported:") == true && fonts.none { "imported:${it.id}" == font }) "system:default" else font,
+    letterSpacing = letterSpacing?.coerceIn(Limits.letterSpacing),
+    lineHeight = lineHeight?.let { if (it == 0f) it else it.coerceIn(Limits.lineHeight) },
 )

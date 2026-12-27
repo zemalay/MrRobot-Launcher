@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,7 +24,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.selectAll
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -56,60 +54,67 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.zemalay.mrrobot.ui.exactWeights
+import io.github.zemalay.mrrobot.R
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
 
 /** The panel's own look. Never follows the settings, so no choice can make them unreadable. */
 object Ink {
-    val background = Color.Black
-    val line = Color(0xFF3A3A3A)
+    val background = Color(0xFF141414)
+    val line = Color(0xFF262626)
     val bright = Color.White
-    val normal = Color(0xFFC9C6C6)
-    val quiet = Color(0xFF9A9696)
-    val red = Color(0xFFFF4040)
-    val text = TextStyle(color = normal, fontSize = 16.sp, fontFamily = FontFamily.Default)
-    val small = text.copy(color = quiet, fontSize = 13.sp)
+    val quiet = Color(0xFFA1A1AA)
+    val off = Color(0xFF5C5C63) // cannot be used right now
+    val red = Color(0xFFFF0033)
+    var font by mutableStateOf<FontFamily>(FontFamily.Default) // set before the panel is drawn
+    // Without this, Inter draws -> as an arrow
+    private const val PLAIN = "'calt' 0"
+    val text get() = TextStyle(color = bright, fontSize = 16.sp, fontFamily = font, fontFeatureSettings = PLAIN)
+    val small get() = TextStyle(color = quiet, fontSize = 13.sp, fontFamily = font, fontFeatureSettings = PLAIN)
 }
 
 @Composable
 fun ActionText(
-    text: String, modifier: Modifier = Modifier, color: Color = Ink.normal, spoken: String? = null, onClick: () -> Unit,
+    text: String, modifier: Modifier = Modifier, color: Color = Ink.bright, spoken: String? = null,
+    enabled: Boolean = true, onClick: () -> Unit,
 ) = Box(
     modifier
-        .clickable(role = Role.Button, onClick = onClick)
+        .clickable(enabled, role = Role.Button, onClick = onClick)
         .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
         .heightIn(min = 48.dp),
     contentAlignment = Alignment.CenterStart,
-) { BasicText(text, style = Ink.text.copy(color = color)) }
+) { BasicText(text, style = Ink.text.copy(color = if (enabled) color else Ink.off)) }
 
 /** The drawn mark, such as [x], is left out for screen readers: they announce the state themselves. */
 @Composable
-private fun RowScope.Marked(mark: String, label: String, on: Boolean, family: FontFamily? = null) {
-    val color = if (on) Ink.bright else Ink.normal
-    BasicText(mark, Modifier.clearAndSetSemantics {}.padding(end = 8.dp), style = Ink.text.copy(color = color, fontFamily = FontFamily.Monospace))
-    if (family == null) {
-        BasicText(label, style = Ink.text.copy(color = color))
-    } else {
-        // A bundled font keeps the weight it is first loaded with, and the page uses the same font
-        CompositionLocalProvider(LocalFontFamilyResolver provides exactWeights()) {
-            BasicText(label, style = Ink.text.copy(color = color, fontFamily = family))
-        }
-    }
-}
+fun Mark(mark: String, on: Boolean) = BasicText(
+    mark, Modifier.clearAndSetSemantics {}.widthIn(min = 32.dp).padding(end = 8.dp), style = Ink.text.copy(color = if (on) Ink.red else Ink.quiet),
+)
 
 @Composable
 fun ToggleRow(label: String, on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) = Row(
     modifier.toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp),
     verticalAlignment = Alignment.CenterVertically,
-) { Marked(if (on) "[x]" else "[ ]", label, on) }
+) {
+    Mark(if (on) "[x]" else "[ ]", on)
+    BasicText(label, style = Ink.text)
+}
 
 @Composable
-fun ChoiceItem(label: String, chosen: Boolean, family: FontFamily?, onChoose: () -> Unit) = Row(
+fun ChoiceItem(label: String, chosen: Boolean, onChoose: () -> Unit) = Row(
     Modifier.selectable(chosen, role = Role.RadioButton, onClick = onChoose).heightIn(min = 48.dp),
     verticalAlignment = Alignment.CenterVertically,
-) { Marked(if (chosen) "(x)" else "( )", label, chosen, family) }
+) {
+    Mark(if (chosen) "(x)" else "( )", chosen)
+    BasicText(label, style = Ink.text.copy(color = if (chosen) Ink.bright else Ink.quiet))
+}
+
+/** The closest value a slider with this [step] can have. */
+private fun ClosedFloatingPointRange<Float>.snap(raw: Float, step: Float): Float {
+    val exact = start + ((raw - start) / step).roundToInt() * step
+    return ((exact * 100).roundToInt() / 100f).coerceIn(this) // or zero would be -0.0000000037
+}
 
 /** [fill] replaces the plain line, for the hue bar. */
 @Composable
@@ -119,10 +124,7 @@ fun SliderTrack(
 ) {
     val change by rememberUpdatedState(onChange)
     val width = range.endInclusive - range.start
-    fun snap(raw: Float): Float {
-        val exact = range.start + ((raw - range.start) / step).roundToInt() * step
-        return ((exact * 100).roundToInt() / 100f).coerceIn(range) // or zero would be -0.0000000037
-    }
+    fun snap(raw: Float) = range.snap(raw, step)
     Canvas(
         modifier
             .fillMaxWidth()
@@ -207,23 +209,36 @@ fun ValueField(
     )
 }
 
-/** A slider with a number that can also be typed. */
+/** The number of a slider, which can also be typed. */
 @Composable
-fun SliderRow(
+fun SliderValue(
     label: String, value: Float, range: ClosedFloatingPointRange<Float>, step: Float, unit: String,
     onChange: (Float) -> Unit,
-) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val shown = if (step >= 1f && value % 1f == 0f) value.toInt().toString() else "%.2f".format(Locale.ROOT, value)
     fun read(text: String) = text.trim().replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }
-    SliderTrack(label, value, range, step, Modifier.weight(1f), onChange = onChange)
     ValueField(
-        label = "$label, $unit",
-        shown = if (step >= 1f && value % 1f == 0f) value.toInt().toString() else "%.2f".format(Locale.ROOT, value),
+        label = "$label $unit".trim(),
+        shown = shown,
         // Number keyboards often lack the minus sign
         keyboard = if (range.start < 0) KeyboardType.Ascii else KeyboardType.Decimal,
         means = { read(it) == value },
-        modifier = Modifier.widthIn(max = 72.dp),
-        onDone = { text -> read(text)?.let { onChange(it.coerceIn(range)) } },
+        modifier = Modifier.widthIn(max = 64.dp),
+        onDone = { text -> read(text)?.takeIf { text != shown }?.let { onChange(it.coerceIn(range)) } },
         onType = { text -> read(text)?.takeIf { it in range }?.let(onChange) },
     )
     BasicText(unit, Modifier.clearAndSetSemantics {}, style = Ink.small)
+}
+
+@Composable
+fun SliderRow(
+    label: String, value: Float, range: ClosedFloatingPointRange<Float>, step: Float, onChange: (Float) -> Unit,
+) = Row(verticalAlignment = Alignment.CenterVertically) {
+    ActionText("[-]  ", spoken = stringResource(R.string.less_of, label), color = Ink.quiet, enabled = value > range.start) {
+        onChange(range.snap(value - step, step))
+    }
+    SliderTrack(label, value, range, step, Modifier.weight(1f), onChange = onChange)
+    ActionText("  [+]", spoken = stringResource(R.string.more_of, label), color = Ink.quiet, enabled = value < range.endInclusive) {
+        onChange(range.snap(value + step, step))
+    }
 }

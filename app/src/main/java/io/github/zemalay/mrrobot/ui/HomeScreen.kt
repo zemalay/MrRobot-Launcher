@@ -54,6 +54,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -63,10 +66,10 @@ import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.apps.Entry
 import io.github.zemalay.mrrobot.data.Bars
 import io.github.zemalay.mrrobot.data.Colors
-import io.github.zemalay.mrrobot.data.LetterCase
 import io.github.zemalay.mrrobot.data.Look
+import io.github.zemalay.mrrobot.model.LetterCase
 import io.github.zemalay.mrrobot.model.Tint
-import io.github.zemalay.mrrobot.rules.resolve
+import io.github.zemalay.mrrobot.rules.drawn
 import kotlin.math.roundToInt
 
 @Composable
@@ -77,6 +80,7 @@ fun HomeScreen(
     scroll: ScrollState,
     showSetHome: Boolean,
     covered: Boolean,
+    samples: List<String>?,
     onOpen: (Entry, Rect) -> Unit,
     onLongPress: (Entry, Rect) -> Unit,
     onSetHome: () -> Unit,
@@ -85,6 +89,7 @@ fun HomeScreen(
 ) {
     ReportDrawnWhen { entries != null }
     val style = nameStyle(look, font)
+    val letterCase = look.base.drawn.letterCase
     val haptics = LocalHapticFeedback.current
     CompositionLocalProvider(LocalFontFamilyResolver provides exactWeights()) {
         Column(
@@ -110,10 +115,12 @@ fun HomeScreen(
             if (showSetHome) {
                 Name(stringResource(R.string.set_home), style.copy(color = Color(look.colors.accent)), onClick = { onSetHome() })
             }
+            val locale = LocalConfiguration.current.locales[0]
             FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                entries?.forEach { entry ->
+                if (samples != null) samples.forEach { Name(letterCase.apply(it, locale), style, onClick = { onEmptyTap() }) }
+                else entries?.forEach { entry ->
                     key(entry.key) {
-                        EntryName(entry, look.text.letterCase, style, onOpen, onLongPress)
+                        EntryName(entry, letterCase, style, onOpen, onLongPress)
                     }
                 }
             }
@@ -137,15 +144,26 @@ private fun pageInsets(bars: Bars): WindowInsets {
 @Composable
 private fun nameStyle(look: Look, font: LoadedFont): TextStyle {
     val density = LocalDensity.current
-    val phoneBold = LocalConfiguration.current.boldText
-    return remember(look, font, density, phoneBold) {
-        val drawn = resolve(listOf(look.base))
+    val automatic = automaticWeight(LocalConfiguration.current)
+    return remember(look, font, density, automatic) {
+        val drawn = look.base.drawn
+        val weight = drawn.weight?.let(font.weights::nearest) ?: automatic
         TextStyle(
             color = drawn.color.of(look.colors),
-            fontFamily = font.family,
-            fontWeight = FontWeight(drawn.weight?.let(font::nearest) ?: (400 + phoneBold).coerceIn(1, 1000)),
+            fontFamily = font.family(weight, thicken = drawn.weight == null),
+            fontWeight = FontWeight(weight),
             fontSize = drawn.sp.sp,
-            letterSpacing = look.text.letterSpacing.let { if (it == 0f) TextUnit.Unspecified else it.em },
+            letterSpacing = if (drawn.letterSpacing == 0f) TextUnit.Unspecified else drawn.letterSpacing.em,
+            lineHeight = if (drawn.lineHeight == 0f) TextUnit.Unspecified else drawn.lineHeight.em,
+            lineHeightStyle = if (drawn.lineHeight == 0f) null else evenly,
+            textGeometricTransform = if (drawn.slanted) TextGeometricTransform(skewX = -0.2f) else null,
+            textDecoration = when {
+                drawn.underline && drawn.strike -> TextDecoration.Underline + TextDecoration.LineThrough
+                drawn.underline -> TextDecoration.Underline
+                drawn.strike -> TextDecoration.LineThrough
+                else -> null
+            },
+            fontFeatureSettings = if (font.ligatures && !drawn.ligatures) "'liga' 0, 'clig' 0, 'calt' 0" else null,
             shadow = drawn.shadow.takeIf { it.on }?.run {
                 with(density) { Shadow(Color(color), Offset(dx.dp.toPx(), dy.dp.toPx()), blur.dp.toPx()) }
             },
@@ -153,10 +171,8 @@ private fun nameStyle(look: Look, font: LoadedFont): TextStyle {
     }
 }
 
-/** What the phone's bold text setting adds to a weight. */
-private val Configuration.boldText: Int
-    get() = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) 0
-    else fontWeightAdjustment.takeIf { it != Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED } ?: 0
+/** Extra line height goes above and below in equal parts, also on the first and last line. */
+private val evenly = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 /** Compose adds the bold text setting to every weight. This one does not, so a weight the user picked is exact. */
 @Composable
@@ -193,13 +209,7 @@ private fun EntryName(
         else -> stringResource(R.string.second_copy, entry.name)
     }
     val locale = LocalConfiguration.current.locales[0]
-    val name = remember(entry.name, letterCase, locale) {
-        when (letterCase) {
-            LetterCase.ORIGINAL -> entry.name
-            LetterCase.LOWER -> entry.name.lowercase(locale)
-            LetterCase.UPPER -> entry.name.uppercase(locale)
-        }
-    }
+    val name = remember(entry.name, letterCase, locale) { letterCase.apply(entry.name, locale) }
     Name(
         text = if (entry.mainProfile) name else "$name²",
         style = style,
@@ -231,7 +241,7 @@ private fun Name(
             .heightIn(min = 48.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        BasicText(text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(text, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

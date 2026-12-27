@@ -22,10 +22,15 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
 import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -37,9 +42,13 @@ import io.github.zemalay.mrrobot.MrRobotApp
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.apps.Entry
 import io.github.zemalay.mrrobot.apps.LaunchResult
-import io.github.zemalay.mrrobot.data.FontChoice
+import io.github.zemalay.mrrobot.data.FontFile
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.launched
+import io.github.zemalay.mrrobot.data.settingsFormat
+import io.github.zemalay.mrrobot.newLook
+import io.github.zemalay.mrrobot.rules.drawn
+import io.github.zemalay.mrrobot.ui.settings.Ink
 import io.github.zemalay.mrrobot.ui.settings.NameActionsPanel
 import io.github.zemalay.mrrobot.ui.settings.SettingsPanel
 import io.github.zemalay.mrrobot.ui.settings.Situation
@@ -60,7 +69,7 @@ class HomeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (BuildConfig.PAD_ENTRIES > 0) { // measured builds only; removed from the release build
-            intent.getStringExtra("settings")?.let(app.settingsFormat::read)?.let { wanted -> app.settings.edit { wanted } }
+            intent.getStringExtra("settings")?.let(settingsFormat::read)?.let { wanted -> app.settings.edit { wanted } }
         }
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
@@ -68,23 +77,26 @@ class HomeActivity : ComponentActivity() {
             BackHandler { layers.back() } // with nothing open, home is the end of the road
             val entries by apps.entries.collectAsStateWithLifecycle()
             val settings by app.settings.state.collectAsStateWithLifecycle()
-            val font by app.font.collectAsStateWithLifecycle()
-            val look = settings?.look ?: return@setContent
-            val shownFont = font ?: return@setContent // drawing first and changing the font later would move names
+            val saved = settings ?: return@setContent
+            val wanted = layers.shown(saved.look)
+            val (look, font) = page(wanted, saved.fonts) ?: return@setContent
             LaunchedEffect(look.colors.background, look.bars) { applyToWindow(look) }
             HomeScreen(
                 entries = entries,
                 look = look,
-                font = shownFont,
+                font = font,
                 scroll = scroll,
                 showSetHome = !isHome,
                 covered = layers.top != Layer.None,
+                samples = if (layers.characters) characters else null,
                 onOpen = { entry, bounds -> if (layers.top == Layer.None) open(entry, bounds) else layers.close() },
-                onLongPress = { entry, bounds -> layers.top = Layer.NameActions(entry, bounds) },
+                onLongPress = { entry, bounds -> layers.open(Layer.NameActions(entry, bounds)) },
                 onSetHome = { if (layers.top == Layer.None) requestHome() else layers.close() },
-                onEmpty = { layers.top = Layer.Settings() },
+                onEmpty = { layers.open(Layer.Settings()) },
                 onEmptyTap = { layers.close() },
             )
+            if (layers.top == Layer.None) return@setContent
+            Ink.font = panelFont() ?: return@setContent
             when (val layer = layers.top) {
                 Layer.None -> Unit
                 is Layer.NameActions -> NameActionsPanel(
@@ -93,19 +105,56 @@ class HomeActivity : ComponentActivity() {
                         layers.close()
                         report(layer.entry, apps.openAppInfo(layer.entry, layer.bounds))
                     },
-                    onSettings = { layers.top = Layer.Settings() },
+                    onSettings = { layers.open(Layer.Settings()) },
                 )
-                is Layer.Settings -> SettingsPanel(
-                    layer = layer,
-                    search = layers.search,
-                    now = Situation(look, shownFont, app.fonts),
-                    onSearch = { layers.search = it },
-                    onGo = { layers.top = it },
-                    onChange = ::change,
-                    onTask = ::start,
-                )
+                is Layer.Settings -> {
+                    val phone = LocalConfiguration.current
+                    val density = LocalDensity.current
+                    SettingsPanel(
+                        layer = layer,
+                        layers = layers,
+                        now = Situation(
+                            wanted, newLook(phone), font, app.fonts, saved.fonts, density,
+                            samples = remember(entries) { entries.orEmpty().map { it.name }.distinct().take(3) },
+                        ),
+                        onChange = ::change,
+                        onApply = {
+                            layers.draft?.let { style -> app.settings.edit { it.copy(look = it.look.copy(base = style)) } }
+                            layers.draft = null
+                        },
+                        onResetAll = {
+                            layers.draft = null
+                            app.settings.edit { it.copy(look = newLook(phone)) }
+                        },
+                        onTask = ::start,
+                    )
+                }
             }
         }
+    }
+
+    private class Page(val look: Look, val font: LoadedFont) {
+        operator fun component1() = look
+        operator fun component2() = font
+    }
+
+    /** The page as wanted, or as it was until the wanted font is ready: changing the font later would move names. */
+    @Composable
+    private fun page(look: Look, imported: List<FontFile>): Page? {
+        val last = remember { arrayOfNulls<Page>(1) }
+        val id = look.base.drawn.font
+        val font = app.fonts.ready[id]
+        if (font != null) last[0] = Page(look, font) else LaunchedEffect(id) { app.fonts.load(id, imported) }
+        return last[0]
+    }
+
+    /** Inter, in regular or as bold as the phone's bold text setting asks. */
+    @Composable
+    private fun panelFont(): FontFamily? {
+        val weight = automaticWeight(LocalConfiguration.current)
+        val font = app.fonts.ready[PANEL_FONT]
+        if (font == null) LaunchedEffect(Unit) { app.fonts.load(PANEL_FONT, emptyList()) }
+        return font?.family(weight)
     }
 
     override fun onStart() {
@@ -156,7 +205,15 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    private fun change(edit: (Look) -> Look) = app.settings.edit { it.copy(look = edit(it.look)) }
+    /** Text settings wait in the draft until they are applied; everything else is kept at once. */
+    private fun change(edit: (Look) -> Look) {
+        if (layers.comparing) return // a number field that follows what is shown, not a choice
+        val saved = app.settings.state.value?.look ?: return
+        val now = saved.copy(base = layers.draft ?: saved.base)
+        val style = edit(now).base
+        if (style != now.base) layers.draft = style.takeIf { it.drawn != saved.base.drawn }
+        app.settings.edit { it.copy(look = edit(it.look).copy(base = it.look.base)) }
+    }
 
     private fun start(task: Task) = try {
         when (task) {
@@ -174,7 +231,8 @@ class HomeActivity : ComponentActivity() {
             if (file == null) {
                 Toast.makeText(this@HomeActivity, R.string.font_unusable, Toast.LENGTH_SHORT).show()
             } else {
-                change { it.copy(text = it.text.copy(font = FontChoice.FILE, fontFile = file)) }
+                app.settings.edit { it.copy(fonts = it.fonts + file) }
+                change { it.copy(base = it.base.copy(font = "imported:${file.id}")) }
             }
         }
     }
@@ -223,3 +281,10 @@ class HomeActivity : ComponentActivity() {
         }
     }
 }
+
+private const val PANEL_FONT = "builtin:inter"
+
+private val characters = listOf(
+    "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklm", "nopqrstuvwxyz", "0123456789", "!@#$%^&*()_+-=", "[]{}<>?/",
+    "ÁÉÍÓÚ ÀÃÕ Ç Ñ", "áéíóú ç", "0O 1lI", "-> => != >=", ">_", "./", "~/", "$ sudo",
+)

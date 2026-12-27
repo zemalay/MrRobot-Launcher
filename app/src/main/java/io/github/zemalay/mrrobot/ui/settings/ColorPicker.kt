@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -85,7 +86,7 @@ fun ColorPicker(argb: Int, onChange: (Int) -> Unit) = Column {
                     Modifier
                         .size(30.dp)
                         .background(Color(swatch or (255 shl 24)))
-                        .border(if (color == argb) 3.dp else 1.dp, if (color == argb) Ink.bright else Ink.line),
+                        .border(if (color == argb) 3.dp else 1.dp, if (color == argb) Ink.bright else Ink.off),
                 )
             }
         }
@@ -104,10 +105,13 @@ fun ColorPicker(argb: Int, onChange: (Int) -> Unit) = Column {
     ShadeSquare(shade, ::pick)
     SliderTrack(stringResource(R.string.color_hue), shade.hue, 0f..359f, 1f, fill = hues) { pick(hue = it) }
     val opacity = stringResource(R.string.color_opacity)
-    BasicText(opacity, style = Ink.small)
-    SliderRow(opacity, (alpha / 2.55f).roundToInt().toFloat(), 0f..100f, 1f, "%") {
-        onChange(((it * 2.55f).roundToInt() shl 24) or (argb and 0xFFFFFF))
+    val percent = (alpha / 2.55f).roundToInt().toFloat()
+    fun fade(to: Float) = onChange(((to * 2.55f).roundToInt() shl 24) or rgb)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BasicText(opacity, Modifier.weight(1f), style = Ink.small)
+        SliderValue(opacity, percent, 0f..100f, 1f, "%", ::fade)
     }
+    SliderRow(opacity, percent, 0f..100f, 1f, ::fade)
 }
 
 /** Left to right: more color. Bottom to top: lighter. */
