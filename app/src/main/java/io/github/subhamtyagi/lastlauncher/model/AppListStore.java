@@ -54,9 +54,8 @@ public class AppListStore {
     }
 
     private static final int MAX_AUTO_TEXT_SIZE = 90;
-    // static so the "recently used" order keeps counting up when the activity is recreated
-    //todo: save this to db
-    private static int recentlyUsedCounter = 0;
+    // highest "recently used" weight given so far; load() restores it from the DB
+    private int recentlyUsedCounter = 0;
 
     // never reassigned: this list is also the lock shared with the dialogs
     private final List<Apps> apps = Collections.synchronizedList(new ArrayList<>());
@@ -171,9 +170,7 @@ public class AppListStore {
             int updateTime;
             try {
                 //ApplicationInfo appInfo = pm.getApplicationInfo(packageName, 0);
-                long time = pm.getPackageInfo(packageName, 0).lastUpdateTime;
-                time = time / 10000;
-                updateTime = (int) time;
+                updateTime = toUpdateTime(pm.getPackageInfo(packageName, 0).lastUpdateTime);
             } catch (PackageManager.NameNotFoundException e) {
                 e.printStackTrace();
                 updateTime = 0;
@@ -229,9 +226,15 @@ public class AppListStore {
 
                 // add this shortcut to list
                 // currently shortcut hide is disabled
-                loaded.add(new Apps(true, uri, sName, views.create(), sColor, sSize, false, sFreeze, sOpeningCount, 0));
+                loaded.add(new Apps(true, uri, sName, views.create(), sColor, sSize, false, sFreeze, sOpeningCount, DbUtils.getShortcutAddedTime(sActivity)));
 
             }
+        }
+
+        for (Apps app : loaded) {
+            int weight = DbUtils.getRecentUsedWeight(app.getActivityName());
+            app.setRecentUsedWeight(weight);
+            recentlyUsedCounter = Math.max(recentlyUsedCounter, weight);
         }
 
         // swap in one step so running sorts and searches never see a half-filled list
@@ -242,10 +245,9 @@ public class AppListStore {
     }
 
     /**
-     * Sorts the list and saves the sort type. Safe to call from any thread.
+     * Sorts the list. Safe to call from any thread.
      */
     public void sort(int type, boolean reverse) {
-        DbUtils.setAppsSortsType(type);
         synchronized (apps) {
             AppSort.of(type).sort(apps, reverse);
         }
@@ -284,7 +286,9 @@ public class AppListStore {
     }
 
     public void addShortcut(String uri, String name) {
-        apps.add(new Apps(true, uri, name, views.create(), DbUtils.NULL_TEXT_COLOR, DEFAULT_TEXT_SIZE_NORMAL_APPS, false, false, 0, (int) System.currentTimeMillis() / 1000));
+        Apps app = new Apps(true, uri, name, views.create(), DbUtils.NULL_TEXT_COLOR, DEFAULT_TEXT_SIZE_NORMAL_APPS, false, false, 0, toUpdateTime(System.currentTimeMillis()));
+        DbUtils.putShortcutAddedTime(app.getActivityName(), app.getUpdateTime());
+        apps.add(app);
         shortcuts.addShortcut(new Shortcut(name, uri));
     }
 
@@ -344,8 +348,10 @@ public class AppListStore {
             } else {
                 appName = DbUtils.getAppName(activityName, DbUtils.getAppOriginalName(activityName, ""));
             }
-            apps.set(i, new Apps(old.isShortcut(), activity, appName, views.create(), defaultColor(activityName), DEFAULT_TEXT_SIZE_NORMAL_APPS,
-                    old.isHidden(), old.isSizeFrozen(), DbUtils.getOpeningCounts(activityName), old.getUpdateTime()));
+            Apps fresh = new Apps(old.isShortcut(), activity, appName, views.create(), defaultColor(activityName), DEFAULT_TEXT_SIZE_NORMAL_APPS,
+                    old.isHidden(), old.isSizeFrozen(), DbUtils.getOpeningCounts(activityName), old.getUpdateTime());
+            fresh.setRecentUsedWeight(old.getRecentUsedWeight());
+            apps.set(i, fresh);
             return true;
         }
     }
@@ -388,6 +394,7 @@ public class AppListStore {
 
             app.increaseOpeningCounts();
             app.setRecentUsedWeight(++recentlyUsedCounter);
+            DbUtils.putRecentUsedWeight(app.getActivityName(), recentlyUsedCounter);
 
             boolean canGrow = !DbUtils.isSizeFrozen() && !DbUtils.isAppFrozen(activityName);
             if (canGrow) {
@@ -406,6 +413,11 @@ public class AppListStore {
                     return false;
             }
         }
+    }
+
+    // in steps of 10 seconds, so that it fits in an int
+    private static int toUpdateTime(long millis) {
+        return (int) (millis / 10000);
     }
 
     // the caller must hold the lock

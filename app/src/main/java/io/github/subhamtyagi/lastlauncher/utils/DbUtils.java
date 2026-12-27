@@ -357,6 +357,26 @@ public class DbUtils {
         return decodeCount(SpUtils.getInstance().getString(activityName, null));
     }
 
+    // a higher weight means opened more recently; as private as the opening counts
+    public static void putRecentUsedWeight(String activityName, int weight) {
+        activityName = activityName.replaceAll("\\.", "_") + "_recent_used";
+        SpUtils.getInstance().putString(activityName, codeCount(weight));
+    }
+
+    public static int getRecentUsedWeight(String activityName) {
+        activityName = activityName.replaceAll("\\.", "_") + "_recent_used";
+        return decodeCount(SpUtils.getInstance().getString(activityName, null));
+    }
+
+    // same unit as Apps.getUpdateTime()
+    public static void putShortcutAddedTime(String activityName, int time) {
+        SpUtils.getInstance().putInt(activityName + "_added_time", time);
+    }
+
+    public static int getShortcutAddedTime(String activityName) {
+        return SpUtils.getInstance().getInt(activityName + "_added_time", 0);
+    }
+
     public static int getGlobalSizeAdditionExtra() {
         return SpUtils.getInstance().getInt(GLOBAL_SIZE_ADDITION_EXTRA, 0);
     }
