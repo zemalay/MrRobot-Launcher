@@ -1,94 +1,281 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="action_settings">Settings</string>
-    <!--App information related strings-->
-    <!--app menu-->
-    <string name="color_for_this_entry">Colors &amp; Size</string>
-    <!--Rename app-->
-    <string name="rename">Rename</string>
-
-    <!--Uninstall apps : as same as android settings-->
-    <string name="uninstall">Uninstall</string>
-    <string name="fonts">Fonts</string>
-    <string name="themes">Themes</string>
-    <string name="set_to_primary_colors">Set Primary Colors</string>
-    <string name="backup">Backup</string>
-
-    <string name="reset_to_default_settings">Reset to default Settings</string>
-    <string name="app_info">App Info</string>
-
-    <string name="random_colors">Random Colors</string>
-
-
-    <string name="customize_with_color_sniffer" translatable="false">ColorSniffer…</string>
-
-    <string name="reset_to_default">Reset All</string>
-    <string name="freeze_size">Freeze Size</string>
-    <string name="hide">Hide</string>
-    <string name="unfreeze_size">Unfreeze size</string>
-    <string name="hidden_apps">Hidden Apps</string>
-
-    <string name="frozen_apps">Frozen Apps</string>
-    <string name="restore">Restore</string>
-    <string name="fixed_colors">Fixed Colors</string>
-    <string name="freeze_apps_size">Freeze Apps Size</string>
-    <string name="unfreeze_app_size">Unfreeze Apps Size</string>
-    <string name="default_theme">Default Theme</string>
-    <string name="background_wallpaper">Background Wallpaper</string>
-    <!--THIS IS THEME NAME-->
-    <string name="white_on_black">White on Black</string>
-    <!--THIS IS THEME NAME-->
-    <string name="black_on_white">Black on White</string>
-    <!--THIS IS THEME NAME-->
-    <string name="white_on_grey">White on Grey</string>
-    <!--THIS IS THEME NAME-->
-    <string name="black_on_grey">Black on Grey</string>
-    <!--THIS IS THEME NAME-->
-    <string name="hacker_green">Hacker Green</string>
-    <!--THIS IS THEME NAME-->
-    <string name="hacker_red">Hacker Red</string>
-    <string name="choose_old_backup_files">Choose previous backup file</string>
-    <string name="color_sniffer" translatable="false">Color Sniffer</string>
-
-    <string name="from_clipboard">From Clipboard</string>
-
-    <string name="from_color_sniffer_app">From ColorSniffer App</string>
-
-    <string name="backup_saved_to_downloads">Backup saved to Downloads</string>
-    <string name="some_error_occurred">Some error occurred</string>
-    <string name="choose_old_backup_file">Choose old backup file</string>
-    <!--a switch for on -->
-    <string name="on">:On</string>
-    <!--a switch for off -->
-    <string name="off">:Off</string>
-    <string name="alignment">Alignment</string>
-    <string name="start">Start</string>
-    <string name="center">Center</string>
-    <string name="end">End</string>
-    <string name="padding">Padding</string>
-    <!--asking user to remove something-->
-    <string name="remove">Remove</string>
-    <!--asking user to open app-->
-    <string name="open">Open</string>
-    <string name="reset_color">Reset Color</string>
-    <string name="restore_default_fonts">Restore Default fonts</string>
-
-    <string name="select_fonts">Select fonts</string>
-    <string name="sort_apps_by">Sort Apps By</string>
-    <string name="sort_apps_reverse">Sort Apps Reverse Order</string>
-    <!--Sort Apps By: NAME-->
-    <string name="by_name">Name</string>
-    <!--Sort Apps By: APP USAGE TIME-->
-    <string name="by_opening_counts">App Usage</string>
-    <!--Sort Apps By: APP COLOR-->
-    <string name="by_color">Color</string>
-    <!--Sort Apps By: CUSTOM-->
-    <string name="custom">Customs</string>
-    <!--Sort Apps By: APP SIZE-->
-    <string name="by_size">Size</string>
-    <!--Sort Apps By: UPDATE TIME-->
-    <string name="update_time">Update time</string>
-    <!--Sort Apps IN : RECENTLY USED FIRST ORDER -->
-    <string name="recently_first">Recently first</string>
-    <string name="restart_launcher">Restart Launcher</string>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">MrRobot Launcher</string>
+    <string name="set_home">&gt;_ set as home app</string>
+    <string name="second_copy">%1$s, second copy</string>
+    <string name="second_copy_paused">%1$s, second copy, paused</string>
+    <string name="cannot_open">Can\'t open %1$s</string>
+    <string name="profile_starting">Turning on this profile</string>
+    <string name="profile_off">Turn on this profile in Android settings</string>
+    <string name="no_home_settings">Choose the home app in Android settings</string>
+    <string name="settings">settings</string>
+    <string name="launcher_settings">launcher settings</string>
+    <string name="app_info">app info</string>
+    <string name="app_rename">rename</string>
+    <string name="app_rename_what">%1$s, name</string>
+    <string name="app_originally">originally %1$s</string>
+    <string name="app_copy_of">second copy of %1$s</string>
+    <string name="app_original_name">original name</string>
+    <string name="app_uninstall">uninstall</string>
+    <string name="save">save</string>
+    <string name="app_pin">pin to top</string>
+    <string name="app_hide">hide</string>
+    <string name="app_hide_about">hidden apps are found by the search and listed in launcher settings, under apps</string>
+    <string name="app_appearance">appearance</string>
+    <string name="app_appearance_about">only for this app; what you do not change here is inherited from the text settings</string>
+    <string name="inherited">inherited</string>
+    <string name="search">search</string>
+    <string name="search_fonts">search fonts</string>
+    <string name="search_nothing">nothing found</string>
+    <string name="reset">reset</string>
+    <string name="reset_what">reset %1$s</string>
+    <string name="reset_everything">reset everything</string>
+    <string name="reset_everything_sure">tap again to reset everything, also single and pinned apps; hidden apps, your names for apps, presets, fonts and counted openings stay</string>
+    <string name="section_text">text</string>
+    <string name="unsaved">not applied yet</string>
+    <string name="apply">apply</string>
+    <string name="cancel" tools:ignore="ButtonCase">cancel</string>
+    <string name="compare">compare</string>
+    <string name="compare_about">show the applied text settings</string>
+    <string name="hide_panel">full</string>
+    <string name="show_panel">panel</string>
+    <string name="hide_panel_about">show the whole page</string>
+    <string name="show_panel_about">show the settings again</string>
+    <string name="show_characters">letters and signs instead of names</string>
+    <string name="more">+ more</string>
+    <string name="less">- less</string>
+    <string name="less_of">less %1$s</string>
+    <string name="more_of">more %1$s</string>
+    <string name="section_colors">colors</string>
+    <string name="section_layout">layout</string>
+    <string name="set_columns">columns</string>
+    <string name="columns_flowing">flowing</string>
+    <plurals name="columns">
+        <item quantity="one">%d column</item>
+        <item quantity="other">%d columns</item>
+    </plurals>
+    <string name="set_columns_dynamic">large names of dynamic size soon need two lines in columns; a lower largest size helps</string>
+    <plurals name="names_on_two_lines">
+        <item quantity="one">%d name needs two lines</item>
+        <item quantity="other">%d names need two lines</item>
+    </plurals>
+    <string name="set_align">alignment</string>
+    <string name="align_left">left</string>
+    <string name="align_center">center</string>
+    <string name="align_right">right</string>
+    <string name="align_spread">spread</string>
+    <string name="set_gap">space between names</string>
+    <string name="set_row_height">row height</string>
+    <string name="set_row_height_about">larger names make their own row higher</string>
+    <string name="set_row_height_low">low rows are harder to tap</string>
+    <string name="set_left">left edge</string>
+    <string name="set_right">right edge</string>
+    <string name="set_top">top edge</string>
+    <string name="set_top_about">starts the names lower, within reach of your thumb</string>
+    <string name="set_bottom">bottom edge</string>
+    <string name="set_sort">sort by</string>
+    <string name="sort_name">name</string>
+    <string name="sort_use">most used</string>
+    <string name="sort_opened">last opened</string>
+    <string name="sort_installed">newest</string>
+    <string name="set_sort_moves">names change places whenever you come back; pinned apps stay on top</string>
+    <string name="set_sort_empty">A to Z until you have opened some apps from here</string>
+    <string name="set_reversed">reversed</string>
+    <string name="set_reversed_rest">apps that were not opened stay at the end</string>
+    <string name="section_apps">apps</string>
+    <string name="apps_summary" tools:ignore="PluralsCandidate">%1$d pinned, %2$d hidden</string>
+    <string name="set_pinned">pinned</string>
+    <string name="set_pinned_none">none yet; hold a name on the page to pin it to the top</string>
+    <string name="pin_up">move %1$s up</string>
+    <string name="pin_down">move %1$s down</string>
+    <string name="pin_remove">remove</string>
+    <string name="pin_remove_what">remove the pin of %1$s</string>
+    <string name="set_hidden">hidden apps</string>
+    <string name="set_hidden_about">marked apps are not on the page; they still run and notify you</string>
+    <string name="set_names">original names</string>
+    <string name="set_names_about">takes back the names you gave to apps</string>
+    <string name="set_names_sure">tap again to give all apps their original names</string>
+    <plurals name="names_own">
+        <item quantity="one">%d app has a name from you</item>
+        <item quantity="other">%d apps have a name from you</item>
+    </plurals>
+    <string name="search_apps">search apps</string>
+    <string name="search_apps_about">or swipe right on the page</string>
+    <string name="prompt_web">search the web for %1$s</string>
+    <string name="prompt_settings">settings: %1$s</string>
+    <string name="prompt_enter">opens with Enter</string>
+    <string name="prompt_copy">copy</string>
+    <string name="prompt_copied">copied</string>
+    <string name="apps_all">all</string>
+    <string name="apps_hidden">hidden</string>
+    <string name="apps_unopened">not opened</string>
+    <string name="apps_unopened_about">only openings from this launcher are counted, not those from notifications or recent apps</string>
+    <string name="apps_show_all">show all apps</string>
+    <string name="apps_show_all_sure">tap again to bring all hidden apps back</string>
+    <string name="app_hidden">hidden</string>
+    <string name="app_open">open</string>
+    <string name="app_open_what">open %1$s</string>
+    <string name="app_unopened">not opened from here yet</string>
+    <string name="app_unopened_since">not opened from here since %1$s</string>
+    <string name="app_last_opened">last opened %1$s</string>
+    <string name="section_bars">system bars</string>
+    <string name="set_preset">preset</string>
+    <string name="set_preset_about">sets all text settings at once; colors stay</string>
+    <string name="preset_none">your own, not saved</string>
+    <string name="preset_new">my look</string>
+    <string name="preset_save">save the current look…</string>
+    <string name="preset_save_about">keeps all text settings as they are now, to return to later</string>
+    <string name="preset_copy">make a copy</string>
+    <string name="preset_delete_sure">tap again to delete this preset; the page stays as it is</string>
+    <string name="presets_own">yours</string>
+    <string name="set_font">font</string>
+    <string name="font_phone">phone\'s font</string>
+    <string name="font_sans">phone\'s sans serif</string>
+    <string name="font_serif">phone\'s serif</string>
+    <string name="font_mono">phone\'s monospace</string>
+    <string name="font_missing">the font file is missing or damaged; the phone\'s font stands in</string>
+    <string name="font_skipped">this font made the app stop and is skipped; the phone\'s font stands in</string>
+    <string name="font_skipped_now">%1$s made the app stop, so it is skipped now</string>
+    <string name="font_try_again">try it again</string>
+    <string name="font_new">new font</string>
+    <string name="font_details">about %1$s</string>
+    <string name="font_reading">reading the file…</string>
+    <string name="font_add">add font</string>
+    <string name="font_joins">will be added to %1$s, which you already have</string>
+    <string name="font_replaces_weight">will replace the same weight of %1$s</string>
+    <string name="font_replaces">will replace %1$s everywhere</string>
+    <string name="font_replace_now">replace</string>
+    <string name="font_replace">replace with another file…</string>
+    <string name="font_rights">only add fonts that you have the right to use</string>
+    <string name="font_use">use it on the page</string>
+    <string name="font_used">chosen for the page</string>
+    <string name="font_use_app">use it for %1$s</string>
+    <string name="font_used_app">chosen for %1$s</string>
+    <plurals name="font_used_apps">
+        <item quantity="one">%1$d app has it as its own font</item>
+        <item quantity="other">%1$d apps have it as their own font</item>
+    </plurals>
+    <string name="font_name">name</string>
+    <string name="font_family">family: %1$s</string>
+    <string name="font_file">weight %1$s, added %2$s</string>
+    <string name="font_italic">%1$s italic</string>
+    <string name="font_unknown">added with an older version; replace it with the same file to use its weights</string>
+    <string name="font_delete">delete</string>
+    <string name="font_delete_sure">tap again to delete this font</string>
+    <string name="font_delete_preset">a preset of yours uses this font; tap again to delete it</string>
+    <string name="font_delete_apps">apps use this font; tap again to delete it and give them the page\'s font</string>
+    <string name="font_delete_used">the page uses this font; tap again to delete it and show the phone\'s font</string>
+    <string name="font_not_a_font">This is not a .ttf or .otf font</string>
+    <string name="font_broken">This font file is damaged or incomplete</string>
+    <string name="font_no_letters">This font lacks some of the letters A to Z</string>
+    <string name="font_too_large">This file is larger than 10 MB</string>
+    <string name="font_known">You already have this file, as %1$s</string>
+    <string name="font_unreadable">Can\'t read or store this file</string>
+    <string name="fonts_system">system</string>
+    <string name="fonts_developer">developer</string>
+    <string name="fonts_terminal">terminal</string>
+    <string name="fonts_modern">modern</string>
+    <string name="fonts_cyberpunk">cyberpunk</string>
+    <string name="fonts_retro">retro</string>
+    <string name="fonts_custom">custom</string>
+    <string name="fonts_all">all</string>
+    <string name="fonts_favorites">favorites</string>
+    <string name="fonts_no_favorites">no favorites yet; tap [ ] next to a font to add it</string>
+    <string name="font_favorite">%1$s, favorite</string>
+    <string name="filter">filter</string>
+    <string name="filter_clear">clear</string>
+    <string name="filter_mono">monospace</string>
+    <string name="filter_proportional">proportional</string>
+    <string name="filter_variable">variable</string>
+    <string name="origin_phone">on this phone</string>
+    <string name="origin_built_in">built-in</string>
+    <string name="origin_imported">imported</string>
+    <string name="weights_range">%1$d to %2$d</string>
+    <string name="set_font_file">font from a file…</string>
+    <string name="set_font_file_about">.ttf or .otf, up to 10 MB</string>
+    <string name="set_size">text size</string>
+    <string name="set_dynamic">dynamic size</string>
+    <string name="set_dynamic_about">the apps you open most get larger names; counted on this phone only</string>
+    <string name="set_dynamic_empty">nothing grows until you have opened some apps from here</string>
+    <string name="set_smallest">smallest size</string>
+    <string name="set_largest">largest size</string>
+    <string name="set_percent">how many grow</string>
+    <string name="set_percent_about">share of the apps you use; all others have the smallest size</string>
+    <string name="set_growth">sensitivity</string>
+    <string name="growth_calm">calm, two sizes</string>
+    <string name="growth_normal">normal</string>
+    <string name="growth_strong">strong</string>
+    <string name="set_forget">forget how often apps were opened</string>
+    <string name="set_forget_sure">tap again to forget it for all apps</string>
+    <string name="set_no_usage">ignore use for size</string>
+    <string name="set_no_usage_about">keeps the smallest size, so another app can grow instead</string>
+    <string name="set_forget_app">forget how often it was opened</string>
+    <string name="set_forget_app_sure">tap again to forget it, so this app starts over</string>
+    <string name="size_range">%1$s to %2$s</string>
+    <string name="size_offer">The apps you open most can have larger names.</string>
+    <string name="size_offer_try">show me</string>
+    <string name="size_offer_no">no thanks</string>
+    <string name="set_weight">weight</string>
+    <string name="set_weight_auto">automatic weight</string>
+    <string name="set_weight_auto_about">follows the phone\'s bold text setting</string>
+    <string name="set_weight_steps">weight of this font</string>
+    <string name="set_spacing">letter spacing</string>
+    <string name="set_case">letter case</string>
+    <string name="case_original">Original</string>
+    <string name="case_lower">lower</string>
+    <string name="case_upper">UPPER</string>
+    <string name="case_title">Title Case</string>
+    <string name="case_sentence">Sentence case</string>
+    <string name="set_line_auto">automatic line height</string>
+    <string name="set_line">line height</string>
+    <string name="set_line_note">shows with larger text, or when a name needs two lines</string>
+    <string name="set_slanted">slanted</string>
+    <string name="set_underline">underline</string>
+    <string name="set_strike">strikethrough</string>
+    <string name="set_ligatures">ligatures</string>
+    <string name="set_ligatures_about">draws signs such as -&gt; or != as one</string>
+    <string name="set_shadow">text shadow</string>
+    <string name="set_shadow_color">shadow color</string>
+    <string name="set_shadow_blur">shadow blur</string>
+    <string name="set_shadow_x">shadow left or right</string>
+    <string name="set_shadow_y">shadow up or down</string>
+    <string name="set_text_color">text color</string>
+    <string name="set_accent">accent color</string>
+    <string name="set_accent_about">for messages now, and for your most used apps later</string>
+    <string name="set_background">background color</string>
+    <string name="set_background_about">when it is not fully opaque, the wallpaper shows through</string>
+    <string name="set_wallpaper">choose wallpaper…</string>
+    <string name="set_hide_status">hide status bar</string>
+    <string name="set_hide_navigation">hide navigation bar</string>
+    <string name="set_hide_navigation_about">swipe from the edge to show a hidden bar</string>
+    <string name="bars_shown">both shown</string>
+    <string name="bars_hidden">both hidden</string>
+    <string name="bars_status_hidden">status bar hidden</string>
+    <string name="bars_navigation_hidden">navigation bar hidden</string>
+    <string name="weight_100">thin</string>
+    <string name="weight_200">extra light</string>
+    <string name="weight_300">light</string>
+    <string name="weight_400">regular</string>
+    <string name="weight_500">medium</string>
+    <string name="weight_600">semi-bold</string>
+    <string name="weight_700">bold</string>
+    <string name="weight_800">extra bold</string>
+    <string name="weight_900">black</string>
+    <string name="unit_none" translatable="false" />
+    <string name="unit_times" translatable="false">×</string>
+    <string name="unit_percent" translatable="false">%</string>
+    <string name="unit_sp">sp</string>
+    <string name="unit_em">em</string>
+    <string name="unit_dp">dp</string>
+    <string name="set_own_color">color</string>
+    <string name="set_own_color_value">own color</string>
+    <string name="color_own">own</string>
+    <string name="color_hue">hue</string>
+    <string name="color_opacity">opacity</string>
+    <string name="color_shade">shade</string>
+    <string name="color_code">color code</string>
+    <string name="color_bad_code">not a color code</string>
+    <string name="hard_to_read">hard to read on this background</string>
+    <string name="font_unusable">Can\'t use this font</string>
+    <string name="no_app_for_this">No app can do this</string>
 </resources>

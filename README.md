@@ -1,74 +1,77 @@
-<p align="center"><a href="https://f-droid.org/packages/io.github.subhamtyagi.lastlauncher"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="50"></a></p>
-<h1 align="center"><b>Last Launcher</b></h1>
-<h4 align="center">Last Launcher is a fast, simple, minimal and customizable single-page Android launcher aiming to provide the fastest and simplest ever user experience.</h4>
-<p align="center">
-<a href="https://hosted.weblate.org/projects/last-launcher" alt="Translate on Weblate"><img src="https://img.shields.io/badge/Translation-Weblate-red" ></a>
-</p>
-<hr>
+<p align="center"><img src="docs/brand/logo-wordmark.webp" alt="Mr Robot" width="480"></p>
 
-<h2 align="center"><b>A short Introduction</b></h2>
-<h4 align="center">This launcher has been tiny, quick, and fully-featured since its inception</h4>
+A light, text-only home screen for Android. No icons, no widgets, no ads, no internet access: just the names of your apps, A to Z.
 
-<h2 align="center"><b> Features</b></h2>
+Requires Android 8.0 or newer. In development; see the [design](docs/superpowers/specs/2026-12-27-mrrobot-launcher-design.md) for what is planned.
 
-* Low battery and CPU usage.
-* Faster than fastest. :)
-* Always free(As in Beer and also as in freedom) and libre copylefted software with no ads.
-* Material design.
-* No icons and widgets.
-* Colourful app names.
-* Custom font selection.
-* See a shot in [YouTube Video](https://www.youtube.com/watch?v=SzhJgH4a2cU)
+## Search
 
+Swipe right on the page, or choose "search apps" in the launcher settings. Two letters are usually enough, and Enter opens the marked result.
 
-<h2 align="center"><b> Contribution, Donation and Translation</b></h2>
+| You type | You get |
+|---|---|
+| nothing | The five apps you open most |
+| `goma` | Apps whose name starts with it or contains it, or whose words begin like that, such as Google Maps. Hidden apps are included and marked |
+| `12*4.5` | The result, to copy |
+| `g red shell` | A web search in your browser or search app |
+| `:font` | The settings that mention it |
 
-1. Create a pull request. All code is simple and well-commented.
-2. Donation: No donation, Use this as free.
-3. Translate this app on [Weblate](https://hosted.weblate.org/projects/last-launcher) in your local language.
+What you type is not stored. It leaves the app only when you start a web search.
 
+## Settings
 
-[![Translation status](https://hosted.weblate.org/widgets/last-launcher/-/last-launcher/multi-blue.svg)](https://hosted.weblate.org/engage/last-launcher/?utm_source=widget)
+Long press an empty spot, or a name and then "launcher settings". You can change:
 
+- **Text:** 38 built-in fonts, the phone's own or font files of yours, with search, filters and favorites; weight, size, letter spacing, line height, letter case, slanted, underline, strikethrough, ligatures and shadow
+- **Single apps:** long press a name and then "appearance" to give that app its own font, weight, size, color and more. What you do not change follows the text settings, also when those change later
+- **Layout:** names flow as before, or stand in 1 to 4 columns, to the left, right or in the center. Space between names, row height and all four edges can be set, and tried out before you apply them
+- **Your own names:** hold a name and tap "rename". The app moves to its new place from A to Z, and the search finds it by both names. An app and its second copy are named separately
+- **Uninstall:** in the same menu. Android asks first, every time. System apps have no such line
+- **Hidden apps:** hold a name and tap "hide", or mark many at once in a list that also shows what you never opened from here. Hidden apps still run and notify you, and can be opened from that list or the search; it is not a lock
+- **Pinned apps:** keep the names you need most on rows of their own at the top, in the order you like
+- **Sorting:** by name, most used, last opened or newest, also reversed. The order changes only while the home screen is out of sight
+- **Dynamic size:** the apps you open most get larger names, between a smallest and a largest size you choose. Off until you turn it on. Openings are counted on the phone only and fade with time; you can forget them, for one app or all, or let an app ignore them. Sizes change only while the home screen is out of sight
+- **Presets:** eight built-in sets of all text settings, such as Red Shell and Cyberpunk. Save the current look as your own, and copy, rename or delete it. Colors stay as they are
+- **Your own fonts:** .ttf and .otf files up to 10 MB, previewed before they are added; files of one family become one font with several weights. Rename, replace or delete them. A font that crashes the app is skipped at the next start
+- **Colors:** text, accent and background; a see-through background shows your wallpaper
+- **System bars:** hide the status bar, the navigation bar or both
 
-### To do
-* [ ] FlowLayout improvements.
-* [ ] Background colors.
+Every change shows at once on your own page and can be reset. Text changes are kept only when you tap "apply"; until then you can compare or cancel them.
 
-<h2 align="center"><b> Screenshots</b><h2>
+## Light, on purpose
 
-| Home|Home|Home|Home|
-|:-:|:-:|:-:|:-:|
-| ![Home](/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png?raw=true "Home")| ![Home](/fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg?raw=true "Home")|![Home](/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png?raw=true "Home")|![Home](/fastlane/metadata/android/en-US/images/phoneScreenshots/4.png?raw=true )|
+| Promise | Limit | Measured |
+|---|---|---|
+| Release APK | 5.5 MB | 5.4 MB |
+| Cold start to app names on screen, median | 500 ms | 364 and 399 ms |
+| Returning home and scrolling, frames on time | 95% | More than 95% |
+| Internet permission | None | None |
+| Android permissions | Only those listed in `scripts/check-apk.sh` | One: asking Android to uninstall an app |
 
+Measured on a Galaxy A55 (Android 17) with 200 names on the page, on 2026-12-28 with version 0.14.0, in two rounds. Version 0.13.1 took 412 and 403 ms in the same session. Version 0.12.0 took 315 ms earlier that day; with pinned names and the rest sorted by use, it took 306 ms then. While the search opens and takes three letters, 97% of frames are on time; it opens with about one late frame of 20 to 40 ms. Measured with version 0.11.1, whose plain page took 345 ms that day: returning home, and the following starts. With the largest built-in font and slant, underline and shadow on every name, the cold start is 395 ms; with five fonts, one for the page and four for single apps, it is 359 ms; with dynamic size and every app in use, it is 354 ms; with two columns, it is 344 ms. There is no limit for dragging a slider in the settings: every step draws all 200 names again, which takes about 35 ms for text size and 13 ms for spacing. The same version varies by up to 150 ms with what else the phone is doing. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
 
-| Home|Home|Home|Home|
-|:-:|:-:|:-:|:-:|
-| ![Home](/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png?raw=true "Home")| ![Home](/fastlane/metadata/android/en-US/images/phoneScreenshots/6.png?raw=true "Home")|![Home](/fastlane/metadata/android/en-US/images/phoneScreenshots/7.png?raw=true "Home")|![Home](/fastlane/metadata/android/en-US/images/phoneScreenshots/8.png?raw=true )|
+`scripts/check-apk.sh` checks size and permissions on every CI build.
 
+## Build
 
-## Third-party Libraries and Fonts.
-* ### Android Libraries
-  * [android-flowlayout](https://github.com/ApmeM/android-flowlayout) by [Artem.Votincev](https://github.com/ApmeM), License [Apache 2.0 license](http://www.apache.org/licenses/LICENSE-2.0)
-  * [ColorSeekBar](https://github.com/rtugeek/ColorSeekBar) by [Jack Fu](https://github.com/rtugeek), License [WTFPL](http://www.wtfpl.net/)
-  * [TinyPinyin](https://github.com/promeG/TinyPinyin) by [promeG](https://github.com/promeG), License [Apache 2.0 license](http://www.apache.org/licenses/LICENSE-2.0)
-* ### Fonts 
-  * [Raleway fonts](https://github.com/impallari/Raleway/) by [Pablo Impallari](https://github.com/impallari) License [SIL Open Font License, Version 1.1](http://scripts.sil.org/OFL)
+Needs JDK 17 and the Android SDK.
 
-## Copyright
+```bash
+./gradlew :app:assembleDebug
+```
 
-      Last Launcher
-      Copyright © 2019–2020 Shubham Tyagi
-    
-     This program is free software: you can redistribute it and/or modify
-     it under the terms of the GNU General Public License as published by
-     the Free Software Foundation, either version 3 of the License, or
-     (at your option) any later version.
-    
-     This program is distributed in the hope that it will be useful,
-     but WITHOUT ANY WARRANTY; without even the implied warranty of
-     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-     GNU General Public License for more details.
-    
-     You should have received a copy of the GNU General Public License
-     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+Release builds are signed when these Gradle properties are set, for example in `~/.gradle/gradle.properties`: `MRROBOT_STORE_FILE`, `MRROBOT_STORE_PASSWORD`, `MRROBOT_KEY_ALIAS`, `MRROBOT_KEY_PASSWORD`. Otherwise they are unsigned.
+
+With an unlocked phone connected (Android 13 or newer), this regenerates the startup profile:
+
+```bash
+./gradlew :app:generateReleaseBaselineProfile
+```
+
+## Credit and license
+
+JetBrains Mono, Fira Code, Google Sans Code, Cascadia Code, Geist Mono, Cascadia Mono, Victor Mono, Azeret Mono, Fragment Mono, DM Mono, Red Hat Mono, IBM Plex Mono, Space Mono, Share Tech Mono, Martian Mono, Oxanium, Chakra Petch, Rajdhani, Orbitron, Tomorrow, Exo 2, Electrolize, Michroma, Audiowide, VT323, Doto, Pixelify Sans, Silkscreen, Handjet, Space Grotesk, Inter, Outfit, Geist, Manrope, Plus Jakarta Sans, Urbanist and Atkinson Hyperlegible Next come unmodified from [Google Fonts](https://github.com/google/fonts), and [Departure Mono](https://github.com/rektdeckard/departure-mono) from its own repository. All are included under the SIL Open Font License 1.1; the licenses are in [app/src/main/assets/licenses](app/src/main/assets/licenses).
+
+MrRobot Launcher began as a fork of [Last Launcher](https://github.com/SubhamTyagi/Last-Launcher) by Shubham Tyagi and has since been rewritten. The original code is in this repository's history.
+
+Free software under the [GNU General Public License v3.0](LICENSE) or later.
