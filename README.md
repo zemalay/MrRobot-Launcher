@@ -8,7 +8,7 @@ Requires Android 8.0 or newer. In development; see the [design](docs/superpowers
 
 Long press an empty spot, or a name and then "launcher settings". You can change:
 
-- **Text:** nine built-in fonts, the phone's own or font files of yours; weight, size, letter spacing, line height, letter case, slanted, underline, strikethrough, ligatures and shadow
+- **Text:** 38 built-in fonts, the phone's own or font files of yours, with search, filters and favorites; weight, size, letter spacing, line height, letter case, slanted, underline, strikethrough, ligatures and shadow
 - **Single apps:** long press a name and then "appearance" to give that app its own font, weight, size, color and more. What you do not change follows the text settings, also when those change later
 - **Layout:** names flow as before, or stand in 1 to 4 columns, to the left, right or in the center. Space between names, row height and all four edges can be set, and tried out before you apply them
 - **Dynamic size:** the apps you open most get larger names, between a smallest and a largest size you choose. Off until you turn it on. Openings are counted on the phone only and fade with time; you can forget them, for one app or all, or let an app ignore them. Sizes change only while the home screen is out of sight
@@ -23,12 +23,12 @@ Every change shows at once on your own page and can be reset. Text changes are k
 
 | Promise | Limit | Measured |
 |---|---|---|
-| Release APK | 5 MB | 2.7 MB |
+| Release APK | 5.5 MB | 5.3 MB |
 | Cold start to app names on screen, median | 500 ms | 418 ms |
 | Returning home and scrolling, frames on time | 95% | More than 95% |
 | Internet permission | None | None |
 
-Measured on a Galaxy A55 (Android 17) with 200 names on the page: size and cold start on 2026-12-28 with version 0.8.0, scrolling on 2026-12-27 with version 0.1.0. With the largest built-in font and slant, underline and shadow on every name, the cold start is 453 ms; with five fonts, one for the page and four for single apps, it is 366 ms; with dynamic size and every app in use, it is 367 ms; with two columns, it is 338 ms. The same version varies by up to 150 ms with what else the phone is doing. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
+Measured on a Galaxy A55 (Android 17) with 200 names on the page: size on 2026-12-28 with version 0.11.0, cold start on the same day with version 0.8.0, scrolling on 2026-12-27 with version 0.1.0. With the largest built-in font and slant, underline and shadow on every name, the cold start is 453 ms; with five fonts, one for the page and four for single apps, it is 366 ms; with dynamic size and every app in use, it is 367 ms; with two columns, it is 338 ms. The same version varies by up to 150 ms with what else the phone is doing. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
 
 `scripts/check-apk.sh` checks size and permissions on every CI build.
 
@@ -50,7 +50,7 @@ With an unlocked phone connected (Android 13 or newer, with enough apps to fill 
 
 ## Credit and license
 
-JetBrains Mono, Fira Code, IBM Plex Mono, Space Mono, VT323, Space Grotesk, Outfit, Oxanium and Inter come unmodified from [Google Fonts](https://github.com/google/fonts) and are included under the SIL Open Font License 1.1; the licenses are in [app/src/main/assets/licenses](app/src/main/assets/licenses).
+JetBrains Mono, Fira Code, Google Sans Code, Cascadia Code, Geist Mono, Cascadia Mono, Victor Mono, Azeret Mono, Fragment Mono, DM Mono, Red Hat Mono, IBM Plex Mono, Space Mono, Share Tech Mono, Martian Mono, Oxanium, Chakra Petch, Rajdhani, Orbitron, Tomorrow, Exo 2, Electrolize, Michroma, Audiowide, VT323, Doto, Pixelify Sans, Silkscreen, Handjet, Space Grotesk, Inter, Outfit, Geist, Manrope, Plus Jakarta Sans, Urbanist and Atkinson Hyperlegible Next come unmodified from [Google Fonts](https://github.com/google/fonts), and [Departure Mono](https://github.com/rektdeckard/departure-mono) from its own repository. All are included under the SIL Open Font License 1.1; the licenses are in [app/src/main/assets/licenses](app/src/main/assets/licenses).
 
 MrRobot Launcher began as a fork of [Last Launcher](https://github.com/SubhamTyagi/Last-Launcher) by Shubham Tyagi and has since been rewritten. The original code is in this repository's history.
 

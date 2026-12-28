@@ -140,8 +140,15 @@ private interface Source {
 /** The phone's fonts, the bundled ones and the imported ones. */
 class Fonts(private val context: Context) {
 
-    /** Fonts by id, once they can be drawn. Reading it in a composable waits for them. */
+    /** Fonts of the page by id, once they can be drawn. Reading it in a composable waits for them. */
     val ready = mutableStateMapOf<String, LoadedFont>()
+
+    /** The same for fonts that are only shown in a list. Kept apart, so that nothing here is taken from the page. */
+    val listed = mutableStateMapOf<String, LoadedFont>()
+
+    // Only the main thread uses these
+    private val held = HashMap<String, Int>() // how many rows show it
+    private val spare = LinkedHashSet<String>() // no longer shown, the oldest first
 
     private val folder = File(context.noBackupFilesDir, "fonts")
     private val loading = Mutex() // the page and the start both ask for the first font
@@ -165,7 +172,7 @@ class Fonts(private val context: Context) {
         withContext(Dispatchers.IO) {
             loading.withLock {
                 val old = ready[id]
-                val font = old ?: read(id, imported, onPage, weight).also { ready[id] = it }
+                val font = old ?: (listed[id]?.takeIf { it.marked && it.problem == null } ?: read(id, imported, onPage, weight)).also { ready[id] = it }
                 if (old != null && weight != null) prepare(id, old, weight)
                 if (!onPage || font.marked) return@withLock
                 id.removePrefix(IMPORTED).let {
@@ -175,6 +182,34 @@ class Fonts(private val context: Context) {
                 font.marked = true
             }
         }
+
+    /** For a list, which has to [hold] it. */
+    suspend fun list(id: String, imported: List<ImportedFont>) = try {
+        withContext(Dispatchers.IO) {
+            loading.withLock { if (id !in ready && id !in listed) listed[id] = read(id, imported, onPage = false, weight = null) }
+        }
+    } finally {
+        if (id !in held && id !in spare) listed -= id // scrolled far away while it was read
+    }
+
+    fun hold(id: String) {
+        held[id] = (held[id] ?: 0) + 1
+        spare -= id
+    }
+
+    /** A font keeps its whole file in memory, so only the last few stay for scrolling back. */
+    fun release(id: String) {
+        val left = (held.remove(id) ?: return) - 1
+        if (left > 0) {
+            held[id] = left
+            return
+        }
+        spare += id
+        if (spare.size > SPARE) spare.first().let {
+            spare -= it
+            listed -= it
+        }
+    }
 
     private fun read(id: String, imported: List<ImportedFont>, onPage: Boolean, weight: Int?): LoadedFont {
         val own = imported.find { it.styleId == id }
@@ -393,6 +428,7 @@ class Fonts(private val context: Context) {
     suspend fun renew(id: String) {
         withContext(Dispatchers.IO) { guard.forgive(id) }
         ready.remove(IMPORTED + id)
+        listed.remove(IMPORTED + id)
     }
 
     /** Deletes the files that are in no font any more. Only once that is stored: the next start may need them. */
@@ -414,6 +450,7 @@ class Fonts(private val context: Context) {
 
     private companion object {
         const val MAX_BYTES = 10L * 1024 * 1024
+        const val SPARE = 8
     }
 }
 

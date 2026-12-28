@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.zemalay.mrrobot"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.8.0"
+        versionCode = 11
+        versionName = "0.11.0"
         // Benchmarks raise this to test a full page; 0 shows only real apps
         buildConfigField("int", "PAD_ENTRIES", "0")
     }

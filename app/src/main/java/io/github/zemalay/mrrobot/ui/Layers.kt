@@ -14,6 +14,7 @@ import io.github.zemalay.mrrobot.model.PageLayout
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.rules.drawn
 import io.github.zemalay.mrrobot.rules.styled
+import io.github.zemalay.mrrobot.ui.settings.FontFilter
 import io.github.zemalay.mrrobot.ui.settings.Section
 import kotlinx.coroutines.Job
 
@@ -41,6 +42,7 @@ data class Draft(val style: Style, val layout: PageLayout? = null)
 class Layers : ViewModel() {
     var top by mutableStateOf<Layer>(Layer.None)
     var search by mutableStateOf("")
+    var fontFilter by mutableStateOf(FontFilter()) // stays while a font's details are open
 
     /** The key of the app whose text settings are open. Null when they are those of the page. */
     val target get() = (top as? Layer.Settings)?.app?.entry?.key?.encode()
@@ -81,13 +83,16 @@ class Layers : ViewModel() {
 
     fun offer(font: Candidate) {
         reading = null
+        val filter = fontFilter
         open(Layer.Settings(Section.TEXT, R.string.set_font, app = pickedFor))
+        fontFilter = filter // the list is what cancelling returns to
         candidate = font
     }
 
-    /** The candidate was added, so its file stays. */
+    /** The candidate was added, so its file stays. The list shows it, whatever was filtered. */
     fun accept() {
         candidate = null
+        fontFilter = FontFilter()
     }
 
     fun discard() {
@@ -124,7 +129,10 @@ class Layers : ViewModel() {
                 characters = false
                 top = now.app ?: Layer.Settings()
             }
-            now is Layer.Settings && now.open != null -> top = now.copy(open = null)
+            now is Layer.Settings && now.open != null -> {
+                fontFilter = FontFilter()
+                top = now.copy(open = null)
+            }
             now is Layer.Settings && search.isNotEmpty() -> search = ""
             else -> close()
         }
@@ -141,6 +149,7 @@ class Layers : ViewModel() {
         discard()
         top = Layer.None
         search = ""
+        fontFilter = FontFilter()
         comparing = false
         folded = false
         characters = false

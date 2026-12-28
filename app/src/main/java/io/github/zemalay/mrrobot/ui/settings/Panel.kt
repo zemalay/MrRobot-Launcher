@@ -214,12 +214,11 @@ private fun ColumnScope.Screen(
     } else if (layer.open == R.string.set_font) {
         val font = (allSettings.first { it.title == R.string.set_font }.control as Control.FontId).prop
         Title(name, unsaved, onReset = if (font.changed(now)) ({ onChange { font.reset(it, now) } }) else null)
-        Scrolling(layer.open) {
-            FontList(
-                now, layers.reading != null, onChoose = { id -> onChange { font.set(it, id) } },
-                onDetails = { layers.top = layer.copy(font = it) }, onImport = { onFont.pick(null) },
-            )
-        }
+        FontList(
+            now, layers.reading != null, layers.fontFilter, onFilter = { layers.fontFilter = it }, onChoose = { id -> onChange { font.set(it, id) } },
+            onDetails = { layers.top = layer.copy(font = it) }, onLike = onFont::like, onImport = { onFont.pick(null) },
+            Modifier.weight(1f, fill = false),
+        )
     } else if (layer.section != null) {
         val settings = allSettings.filter { it.section == layer.section }
         val changed = settings.mapNotNull { it.control.prop }.filter { it.changed(now) }

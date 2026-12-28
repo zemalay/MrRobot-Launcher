@@ -233,10 +233,10 @@ class HomeActivity : ComponentActivity() {
         app.fonts.passed(id)
     }
 
-    /** Inter, in regular or as bold as the phone's bold text setting asks. */
+    /** Inter, in medium or as bold as the phone's bold text setting asks. */
     @Composable
     private fun panelFont(): FontFamily? {
-        val weight = automaticWeight(LocalConfiguration.current)
+        val weight = maxOf(PANEL_WEIGHT, automaticWeight(LocalConfiguration.current))
         val font = app.fonts.ready[PANEL_FONT]
         if (font == null) LaunchedEffect(Unit) { app.fonts.load(PANEL_FONT, emptyList()) }
         return font?.family(weight)
@@ -354,6 +354,9 @@ class HomeActivity : ComponentActivity() {
 
         override fun tryAgain(id: String) = edit(id) { it }
 
+        override fun like(styleId: String, on: Boolean) =
+            app.settings.edit { it.copy(favorites = if (on) it.favorites + styleId else it.favorites - styleId) }
+
         private val fonts get() = app.settings.state.value?.fonts.orEmpty()
 
         private fun edit(id: String, change: (Stored) -> Stored) {
@@ -433,6 +436,7 @@ private fun Style?.asShown(page: Look) =
 private var toldSkipped = false // once per start of the app
 
 private const val PANEL_FONT = "builtin:inter"
+private const val PANEL_WEIGHT = 500
 
 private val characters = listOf(
     "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklm", "nopqrstuvwxyz", "0123456789", "!@#$%^&*()_+-=", "[]{}<>?/",

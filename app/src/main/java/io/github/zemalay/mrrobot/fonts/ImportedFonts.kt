@@ -59,6 +59,7 @@ fun Settings.withoutFont(id: String): Settings {
     return copy(
         look = look.copy(base = look.base.without()),
         fonts = fonts - font,
+        favorites = favorites - font.styleId,
         textPresets = textPresets.map { it.copy(style = it.style.without()) },
         apps = apps.mapValues { (_, app) -> app.copy(style = app.style.without(instead = null)) }.filterValues { it != AppSettings() },
     )

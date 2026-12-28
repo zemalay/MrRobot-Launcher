@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FontReaderTest {
-    private fun bytes(name: String) = File("src/main/assets/fonts/$name.ttf").readBytes()
+    private fun bytes(name: String) = File("src/main/assets/fonts/" + if ('.' in name) name else "$name.ttf").readBytes()
     private fun read(bytes: ByteArray) = readFont(ByteBuffer.wrap(bytes))
     private fun facts(bytes: ByteArray) = (read(bytes) as FontReading.Good).facts
 
@@ -36,7 +36,7 @@ class FontReaderTest {
     fun `every built-in font has the weights the catalog says`() = builtInFonts.forEach { font ->
         font.files.forEach { (weight, file) ->
             val wanted = (font.weights as? Weights.Range)?.all ?: weight..weight
-            assertEquals(file, wanted, facts(bytes(file.removeSuffix(".ttf"))).weights)
+            assertEquals(file, wanted, facts(bytes(file)).weights)
         }
     }
 

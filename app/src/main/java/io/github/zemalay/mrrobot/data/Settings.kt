@@ -20,6 +20,7 @@ data class Settings(
     val textPresets: List<TextPreset> = emptyList(), // the user's own; built-in ones are in the code
     val apps: Map<String, AppSettings> = emptyMap(), // by EntryKey.encode(); stays when an app is removed
     val sizeOffered: Boolean = false, // dynamic size is proposed only once
+    val favorites: Set<String> = emptySet(), // fonts, by the id a style uses
 )
 
 /** What one app has of its own. A gap in its [style] follows the page. */
@@ -114,6 +115,7 @@ private fun textIntoBase(old: JsonObject): JsonObject {
 }
 
 fun Settings.valid() = copy(
+    favorites = favorites.filterTo(LinkedHashSet()) { it.isThere(fonts) },
     look = look.copy(base = look.base.valid(fonts), layout = look.layout.valid()),
     textPresets = textPresets.distinctBy { it.id }.map { it.copy(style = it.style.valid(fonts)) },
     apps = apps.mapValues { (_, app) -> app.copy(style = app.style.run { valid(fonts, instead = null).copy(size = size.valid(forApp = true)) }) },
@@ -125,6 +127,9 @@ private fun PageLayout.valid() = copy(
     top = top.coerceIn(Limits.ends), bottom = bottom.coerceIn(Limits.ends),
 )
 
+/** False only for an imported font that is gone. */
+private fun String.isThere(fonts: List<ImportedFont>) = !startsWith("imported:") || fonts.any { "imported:${it.id}" == this }
+
 /** [instead] takes the place of an imported font that is gone. */
 private fun Style.valid(fonts: List<ImportedFont>, instead: String? = "system:default") = copy(
     size = size.valid(forApp = false),
@@ -132,7 +137,7 @@ private fun Style.valid(fonts: List<ImportedFont>, instead: String? = "system:de
     shadow = shadow?.run {
         copy(blur = blur.coerceIn(Limits.blur), dx = dx.coerceIn(Limits.offset), dy = dy.coerceIn(Limits.offset))
     },
-    font = if (font?.startsWith("imported:") == true && fonts.none { "imported:${it.id}" == font }) instead else font,
+    font = if (font?.isThere(fonts) == false) instead else font,
     letterSpacing = letterSpacing?.coerceIn(Limits.letterSpacing),
     lineHeight = lineHeight?.let { if (it == 0f) it else it.coerceIn(Limits.lineHeight) },
 )

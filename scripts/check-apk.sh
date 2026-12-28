@@ -3,7 +3,7 @@
 set -euo pipefail
 
 apk="${1:?usage: check-apk.sh <apk>}"
-max=5242880
+max=5767168 # 5.5 MB, since all 38 fonts are in the app
 sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 aapt2="$(ls -d "$sdk"/build-tools/*/aapt2 | sort -V | tail -1)"
 

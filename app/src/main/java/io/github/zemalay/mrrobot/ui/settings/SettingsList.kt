@@ -142,7 +142,8 @@ val allSettings: List<Setting> = listOf(
     Setting(
         Section.TEXT, R.string.set_weight,
         Control.Slider(
-            base(WEIGHT, { (weight ?: 0).toFloat() }) { copy(weight = it.toInt()) }, 1f, R.string.unit_none,
+            // 0 is automatic: what reset returns to when the phone's text is bold
+            base(WEIGHT, { (weight ?: 0).toFloat() }) { copy(weight = it.toInt().takeIf { it > 0 }) }, 1f, R.string.unit_none,
             current = { it.font.weights.nearest(it.drawn.weight ?: it.automatic).toFloat() },
         ) { now -> (now.font.weights as? Weights.Range)?.all?.let { it.first.toFloat()..it.last.toFloat() } ?: 100f..900f },
         shown = { (it.drawn.weight != null || it.app != null) && it.font.weights is Weights.Range },

@@ -44,6 +44,9 @@ interface FontActions {
     fun rename(id: String, name: String)
     fun delete(id: String)
     fun tryAgain(id: String)
+
+    /** Any font, by the id a style uses. */
+    fun like(styleId: String, on: Boolean)
 }
 
 /** A font file that was read, before it is added. */
