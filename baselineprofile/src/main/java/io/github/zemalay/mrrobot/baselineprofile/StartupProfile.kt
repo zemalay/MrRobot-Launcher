@@ -28,6 +28,7 @@ class StartupProfile {
     fun use() = rule.collect(targetAppId, maxIterations = 3) {
         openLauncher(STYLED.replace(""""usage"""", """"fixed", "sp": 22""")) // dynamic size has other sliders
         scrollDownAndUp()
+        search()
         openSettings()
         openSection("text")
         dragSlider("text size")

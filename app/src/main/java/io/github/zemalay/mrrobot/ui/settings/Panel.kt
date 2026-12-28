@@ -76,12 +76,12 @@ import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.model.Align
 import io.github.zemalay.mrrobot.model.SortBy
 import io.github.zemalay.mrrobot.rules.builtInPresets
+import io.github.zemalay.mrrobot.rules.plain
 import io.github.zemalay.mrrobot.ui.Layer
 import io.github.zemalay.mrrobot.ui.Layers
 import io.github.zemalay.mrrobot.ui.argb
 import io.github.zemalay.mrrobot.ui.exactWeights
 import io.github.zemalay.mrrobot.ui.nameStyle
-import java.text.Normalizer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -159,6 +159,7 @@ fun SettingsPanel(
     onResetAll: () -> Unit,
     onOffer: (Boolean) -> Unit,
     onTask: (Task) -> Unit,
+    onSearchApps: () -> Unit,
     onFont: FontActions,
     onApp: AppActions,
     onPresets: EditPresets,
@@ -190,7 +191,7 @@ fun SettingsPanel(
             Title(name, unsaved)
             Scrolling(preset.id) { PresetDetails(preset, now, onChange, onDetails = { layers.top = layer.copy(preset = it) }, onPresets) }
         } else {
-            Screen(name, layer, layers, now, onChange, onResetAll, onOffer, onTask, onFont, onApp, onPresets)
+            Screen(name, layer, layers, now, onChange, onResetAll, onOffer, onTask, onSearchApps, onFont, onApp, onPresets)
         }
         if (bar) DraftBar(layers, onApply)
     }
@@ -206,6 +207,7 @@ private fun ColumnScope.Screen(
     onResetAll: () -> Unit,
     onOffer: (Boolean) -> Unit,
     onTask: (Task) -> Unit,
+    onSearchApps: () -> Unit,
     onFont: FontActions,
     onApp: AppActions,
     onPresets: EditPresets,
@@ -260,6 +262,7 @@ private fun ColumnScope.Screen(
             ValueField(stringResource(R.string.search), search, KeyboardType.Text, { it == search }, Modifier.fillMaxWidth()) { layers.search = it }
             if (search.isBlank()) {
                 Section.entries.forEach { SectionRow(it, now) { layers.top = Layer.Settings(it) } }
+                TitleRow(stringResource(R.string.search_apps), stringResource(R.string.search_apps_about), onSearchApps)
                 ResetEverything(onResetAll)
             } else {
                 val texts = LocalResources.current
@@ -345,11 +348,6 @@ private fun ColumnScope.Scrolling(id: Any?, content: @Composable ColumnScope.() 
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), content = content)
 }
 
-private val marks = Regex("\\p{Mn}+")
-
-/** Lower case, without accents. */
-internal fun plain(text: String) = Normalizer.normalize(text.trim(), Normalizer.Form.NFD).replace(marks, "").lowercase()
-
 @Composable
 private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
     val summary = when (section) {
@@ -370,13 +368,15 @@ private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
             },
         )
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val title = stringResource(section.title)
-        ActionText("$title   ", spoken = "$title, $summary", color = Ink.bright, onClick = onOpen)
-        // Part of the same target for fingers; the title already speaks it
-        Box(Modifier.weight(1f).pointerInput(section) { detectTapGestures { onOpen() } }.clearAndSetSemantics {}.heightIn(min = 48.dp), Alignment.CenterStart) {
-            BasicText(summary, maxLines = 1, style = Ink.small)
-        }
+    TitleRow(stringResource(section.title), summary, onOpen)
+}
+
+@Composable
+private fun TitleRow(title: String, summary: String, onOpen: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    ActionText("$title   ", spoken = "$title, $summary", color = Ink.bright, onClick = onOpen)
+    // Part of the same target for fingers; the title already speaks it
+    Box(Modifier.weight(1f).pointerInput(title) { detectTapGestures { onOpen() } }.clearAndSetSemantics {}.heightIn(min = 48.dp), Alignment.CenterStart) {
+        BasicText(summary, maxLines = 1, style = Ink.small)
     }
 }
 

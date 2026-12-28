@@ -1,8 +1,11 @@
 package io.github.zemalay.mrrobot.ui
 
 import android.app.ActivityOptions
+import android.app.SearchManager
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -13,6 +16,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -23,6 +28,7 @@ import androidx.activity.result.contract.ActivityResultContracts.StartActivityFo
 import androidx.activity.viewModels
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -62,6 +68,9 @@ import io.github.zemalay.mrrobot.model.Size
 import io.github.zemalay.mrrobot.model.SortBy
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.newLook
+import io.github.zemalay.mrrobot.prompt.AppIndex
+import io.github.zemalay.mrrobot.prompt.Result
+import io.github.zemalay.mrrobot.prompt.results
 import io.github.zemalay.mrrobot.rules.Arranged
 import io.github.zemalay.mrrobot.rules.arrange
 import io.github.zemalay.mrrobot.rules.byUsage
@@ -83,8 +92,10 @@ import io.github.zemalay.mrrobot.ui.settings.Section
 import io.github.zemalay.mrrobot.ui.settings.SettingsPanel
 import io.github.zemalay.mrrobot.ui.settings.Situation
 import io.github.zemalay.mrrobot.ui.settings.Task
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class HomeActivity : ComponentActivity() {
 
@@ -142,16 +153,38 @@ class HomeActivity : ComponentActivity() {
                 covered = layers.top != Layer.None,
                 samples = if (layers.characters) characters else null,
                 samplesOf = layers.target,
-                onOpen = { entry, bounds -> if (layers.top == Layer.None) open(entry, bounds) else layers.close() },
+                onOpen = { entry, bounds ->
+                    if (layers.top == Layer.None) open(entry, bounds) else layers.close()
+                },
                 onLongPress = { entry, bounds -> layers.open(Layer.NameActions(entry, bounds, scroll.value, topOf(entry, current.value))) },
                 onSetHome = { if (layers.top == Layer.None) requestHome() else layers.close() },
                 onEmpty = { layers.open(Layer.Settings()) },
                 onEmptyTap = { layers.close() },
+                onSwipeRight = { if (layers.top == Layer.None) layers.open(Layer.Prompt) },
             )
+            var index by remember { mutableStateOf<AppIndex?>(null) }
+            if (arranged != null) LaunchedEffect(entries) { // the search should not have to wait for these
+                delay(500)
+                app.fonts.load(PANEL_FONT, emptyList())
+                index = withContext(Dispatchers.Default) { AppIndex(entries.orEmpty()) }
+            }
             if (layers.top == Layer.None) return@setContent
             Ink.font = panelFont() ?: return@setContent
             when (val layer = layers.top) {
                 Layer.None -> Unit
+                Layer.Prompt -> {
+                    val names = index
+                    val ready = remember(entries, names) { names?.takeIf { it.apps === entries } ?: AppIndex(entries.orEmpty()) }
+                    val used = remember(ranks) { ranks?.of(SortBy.USE, reversed = false).orEmpty() }
+                    PromptPanel(
+                        layers.typed,
+                        find = remember(ready, used, saved.hidden) { { ready.results(it, used, saved.hidden) } },
+                        onChoose = ::choose,
+                        onBack = layers::back,
+                        onMenu = { result, bounds -> layers.open(Layer.NameActions(result.entry, bounds, scroll.value, top = null)) },
+                    )
+                    CloseBeforeKeyboard()
+                }
                 is Layer.NameActions -> NameActionsPanel(
                     entry = layer.entry,
                     pinned = layer.entry.key.encode() in saved.pinned,
@@ -205,6 +238,7 @@ class HomeActivity : ComponentActivity() {
                             }
                         },
                         onTask = { start(it, target) },
+                        onSearchApps = { layers.open(Layer.Prompt) },
                         onFont = fontActions,
                         onApp = appActions,
                         onPresets = { edit -> app.settings.edit { it.copy(textPresets = edit(it.textPresets)) } },
@@ -239,6 +273,11 @@ class HomeActivity : ComponentActivity() {
     private fun bringUp(name: Layer.NameActions, page: Arranged?) {
         if (page?.names?.any { it.key == name.entry.key } != true) return // hidden meanwhile
         val height = window.decorView.height
+        if (name.top == null) {
+            val top = topOf(name.entry, page)
+            if (top - scroll.value !in 0..(height * 0.35f).toInt()) lifecycleScope.launch { scroll.scrollTo((top - height * 0.25f).toInt()) }
+            return
+        }
         val lower = topOf(name.entry, page) - name.top // by a draft of the layout that is no longer shown
         val moved = scroll.value - name.scrolled - lower
         if (name.bounds.top - moved > 0 && name.bounds.bottom - moved < height * 0.4f) return
@@ -269,6 +308,17 @@ class HomeActivity : ComponentActivity() {
         val font = app.fonts.ready[PANEL_FONT]
         if (font == null) LaunchedEffect(Unit) { app.fonts.load(PANEL_FONT, emptyList()) }
         return font?.family(weight)
+    }
+
+    /** Android would use the first back only for the keyboard. Where it still sends back as a key, the field sees to it. */
+    @Composable
+    private fun CloseBeforeKeyboard() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        DisposableEffect(Unit) {
+            val close = OnBackInvokedCallback { layers.back() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, close)
+            onDispose { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(close) }
+        }
     }
 
     override fun onStart() {
@@ -364,7 +414,9 @@ class HomeActivity : ComponentActivity() {
         override fun pin(key: String, on: Boolean) = app.settings.edit { it.pin(key, on) }
         override fun swapPins(one: String, other: String) = app.settings.edit { it.swapPins(one, other) }
         override fun showAll() = app.settings.edit { it.copy(hidden = emptySet()) }
-        override fun open(entry: Entry) = window.decorView.run { open(entry, Rect(0, height / 2, width, height)) }
+        override fun open(entry: Entry) {
+            window.decorView.run { open(entry, Rect(0, height / 2, width, height)) }
+        }
     }
 
     private val fontActions = object : FontActions {
@@ -429,7 +481,31 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    private fun open(entry: Entry, bounds: Rect) {
+    private fun choose(result: Result, bounds: Rect) {
+        when (result) {
+            is Result.App -> if (open(result.entry, bounds)) layers.close()
+            is Result.Setting -> {
+                layers.open(Layer.Settings())
+                layers.search = result.words
+            }
+            is Result.Sum -> {
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, result.value))
+                // Later versions say it themselves
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(this, R.string.prompt_copied, Toast.LENGTH_SHORT).show()
+                layers.close()
+            }
+            is Result.Web -> try {
+                val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, result.words)
+                startActivity(search.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                layers.close()
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, R.string.no_app_for_this, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** Whether it opened. */
+    private fun open(entry: Entry, bounds: Rect): Boolean {
         val animation = ActivityOptions.makeClipRevealAnimation(
             window.decorView, bounds.left, bounds.top, bounds.width(), bounds.height(),
         )
@@ -439,6 +515,7 @@ class HomeActivity : ComponentActivity() {
             app.usage.edit { it.launched(entry.key.encode(), now) }
         }
         report(entry, result)
+        return result == LaunchResult.OPENED
     }
 
     private fun report(entry: Entry, result: LaunchResult) {

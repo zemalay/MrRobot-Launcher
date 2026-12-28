@@ -8,6 +8,8 @@ import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
@@ -39,6 +42,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
@@ -92,6 +97,7 @@ import io.github.zemalay.mrrobot.rules.drawn
 import io.github.zemalay.mrrobot.rules.edges
 import io.github.zemalay.mrrobot.rules.over
 import io.github.zemalay.mrrobot.rules.placeNames
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -113,11 +119,13 @@ fun HomeScreen(
     onSetHome: () -> Unit,
     onEmpty: () -> Unit,
     onEmptyTap: () -> Unit,
+    onSwipeRight: () -> Unit,
 ) {
     ReportDrawnWhen { entries != null }
     val page = NameLook(nameStyle(look, fonts.getValue(look.base.drawn.font)), look.base.drawn.letterCase)
     val own = ownLooks(look, apps, fonts, sizes)
     val haptics = LocalHapticFeedback.current
+    val swiped by rememberUpdatedState(onSwipeRight)
     CompositionLocalProvider(LocalFontFamilyResolver provides exactWeights()) {
         Column(
             Modifier
@@ -134,6 +142,7 @@ fun HomeScreen(
                         onTap = { onEmptyTap() },
                     )
                 }
+                .pointerInput(Unit) { detectSwipeRight { swiped() } }
                 .layout { content, room ->
                     val placed = content.measure(room)
                     names.settle(scroll)
@@ -165,6 +174,36 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * Looks at the finger before names and scrolling do, but takes it from them only when it has to: just before the
+ * scrolling would begin, or once it has gone further than a tap drifts. Then it must clearly go to the right.
+ */
+private suspend fun PointerInputScope.detectSwipeRight(onSwipe: () -> Unit) = awaitEachGesture {
+    val start = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+    val slop = viewConfiguration.touchSlop
+    var way: Offset
+    do {
+        val finger = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: return@awaitEachGesture
+        val held = finger.uptimeMillis - start.uptimeMillis > viewConfiguration.longPressTimeoutMillis
+        if (!finger.pressed || held) return@awaitEachGesture
+        way = finger.position - start.position
+    } while (abs(way.y) <= slop && way.x <= slop * 3)
+    if (way.x <= 2 * abs(way.y)) return@awaitEachGesture
+
+    var decided = false
+    while (true) {
+        currentEvent.changes.forEach { it.consume() }
+        val finger = currentEvent.changes.firstOrNull { it.id == start.id }
+        if (finger?.pressed != true) return@awaitEachGesture
+        val now = finger.position - start.position
+        if (!decided && now.x > 64.dp.toPx()) {
+            decided = true
+            if (now.x > abs(now.y)) onSwipe()
+        }
+        awaitPointerEvent(PointerEventPass.Initial)
     }
 }
 
@@ -405,7 +444,7 @@ private fun Name(
 }
 
 /** Plain holder, not state: the position is only read on tap and must not cause redraws. */
-private class Place {
+internal class Place {
     var coordinates: LayoutCoordinates? = null
 
     fun bounds(): Rect {

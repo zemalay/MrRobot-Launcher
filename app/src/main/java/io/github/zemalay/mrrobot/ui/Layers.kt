@@ -1,6 +1,8 @@
 package io.github.zemalay.mrrobot.ui
 
 import android.graphics.Rect
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -22,8 +24,13 @@ import kotlinx.coroutines.Job
 /** What lies over the page. */
 sealed interface Layer {
     data object None : Layer
-    /** [bounds] of the name on screen, while the page was scrolled by [scrolled] and the name was [top] below its start. */
-    data class NameActions(val entry: Entry, val bounds: Rect, val scrolled: Int, val top: Int) : Layer
+    data object Prompt : Layer
+
+    /**
+     * [bounds] of the name on screen, while the page was scrolled by [scrolled] and the name was [top] below its start.
+     * [top] is null when the name was not touched on the page but in the search.
+     */
+    data class NameActions(val entry: Entry, val bounds: Rect, val scrolled: Int, val top: Int?) : Layer
 
     /**
      * [section] null is the first screen; [open] is the title of the setting that is open, such as a color.
@@ -42,7 +49,8 @@ data class Draft(val style: Style, val layout: PageLayout? = null)
 /** Outlives rotation, which recreates the activity. */
 class Layers : ViewModel() {
     var top by mutableStateOf<Layer>(Layer.None)
-    var search by mutableStateOf("")
+    val typed = TextFieldState() // in the prompt
+    var search by mutableStateOf("") // in the settings
     var fontFilter by mutableStateOf(FontFilter()) // stays while a font's details are open
 
     var appFilter by mutableStateOf(AppFilter())
@@ -152,6 +160,7 @@ class Layers : ViewModel() {
         reading = null
         discard()
         top = Layer.None
+        typed.clearText()
         search = ""
         fontFilter = FontFilter()
         appFilter = AppFilter()

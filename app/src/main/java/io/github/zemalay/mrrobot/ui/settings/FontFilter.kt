@@ -5,6 +5,7 @@ import io.github.zemalay.mrrobot.fonts.BuiltInFont
 import io.github.zemalay.mrrobot.fonts.Category
 import io.github.zemalay.mrrobot.fonts.Weights
 import io.github.zemalay.mrrobot.fonts.styleId
+import io.github.zemalay.mrrobot.rules.plain
 
 /** A font in the list. [mono] is null when nobody knows. [details] is the id of an imported font, which has some. */
 class FontEntry(

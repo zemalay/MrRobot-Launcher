@@ -1,6 +1,7 @@
 package io.github.zemalay.mrrobot.baselineprofile
 
 import android.content.Intent
+import android.view.KeyEvent
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -49,6 +50,18 @@ fun MacrobenchmarkScope.openSettings() {
 fun MacrobenchmarkScope.openSection(name: String) {
     described("$name, ").click()
     device.waitForIdle()
+}
+
+/** Swipes right, types and goes back. */
+fun MacrobenchmarkScope.search() {
+    val y = device.displayHeight / 3
+    device.swipe(device.displayWidth / 4, y, device.displayWidth * 3 / 4, y, 20)
+    described("search apps")
+    listOf(KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_DEL).forEach {
+        device.pressKeyCode(it)
+        device.waitForIdle()
+    }
+    back()
 }
 
 /** To both ends and back to about where it was. */

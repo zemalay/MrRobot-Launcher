@@ -13,7 +13,7 @@
     <string name="app_info">app info</string>
     <string name="app_pin">pin to top</string>
     <string name="app_hide">hide</string>
-    <string name="app_hide_about">hidden apps are listed in launcher settings, under apps</string>
+    <string name="app_hide_about">hidden apps are found by the search and listed in launcher settings, under apps</string>
     <string name="app_appearance">appearance</string>
     <string name="app_appearance_about">only for this app; what you do not change here is inherited from the text settings</string>
     <string name="inherited">inherited</string>
@@ -86,6 +86,12 @@
     <string name="set_hidden">hidden apps</string>
     <string name="set_hidden_about">marked apps are not on the page; they still run and notify you</string>
     <string name="search_apps">search apps</string>
+    <string name="search_apps_about">or swipe right on the page</string>
+    <string name="prompt_web">search the web for %1$s</string>
+    <string name="prompt_settings">settings: %1$s</string>
+    <string name="prompt_enter">opens with Enter</string>
+    <string name="prompt_copy">copy</string>
+    <string name="prompt_copied">copied</string>
     <string name="apps_all">all</string>
     <string name="apps_hidden">hidden</string>
     <string name="apps_unopened">not opened</string>

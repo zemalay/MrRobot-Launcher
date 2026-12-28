@@ -3,6 +3,7 @@ package io.github.zemalay.mrrobot.ui.settings
 import io.github.zemalay.mrrobot.apps.Entry
 import io.github.zemalay.mrrobot.data.UsageLog
 import io.github.zemalay.mrrobot.data.opened
+import io.github.zemalay.mrrobot.rules.plain
 
 /** Which apps the list of hidden apps shows. */
 data class AppFilter(val search: String = "", val show: Show = Show.ALL) {

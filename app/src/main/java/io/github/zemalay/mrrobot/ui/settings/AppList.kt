@@ -153,7 +153,7 @@ private fun AppItem(entry: Entry, hidden: Boolean, use: UsageLog, actions: AppAc
             BasicText(about, style = Ink.small)
         }
     }
-    // Until there is a search, the only way to it
+    // For those whose name one has forgotten; the search finds the others
     if (hidden) ActionText("   " + stringResource(R.string.app_open), Modifier.widthIn(min = 48.dp), spoken = stringResource(R.string.app_open_what, name)) { actions.open(entry) }
 }
 

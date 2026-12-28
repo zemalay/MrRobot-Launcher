@@ -130,6 +130,10 @@ class HomeBenchmark {
     @Test
     fun scrollHeavy() = frames(HEAVY) { scrollDownAndUp() }
 
+    /** The same budget. */
+    @Test
+    fun openSearchAndType() = frames(PLAIN) { search() }
+
     /** No budget. Every name is measured and placed again at each step. */
     @Test
     fun dragTextSize() = frames(PLAIN, { openSettings(); openSection("text") }) { dragSlider("text size") }
