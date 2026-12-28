@@ -28,13 +28,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.data.Crop
@@ -56,10 +61,27 @@ fun FramingScreen(picture: Bitmap, frame: Extent, crop: Crop, onCrop: ((Crop) ->
     Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures {} }.semantics { paneTitle = title }) {
         val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
         val fit = remember { Matrix() }
+        val spoken = stringResource(R.string.framing_picture)
+        val place = stringResource(R.string.framing_place, (crop.x * 100).roundToInt(), (crop.y * 100).roundToInt())
+        // Dragging, for screen readers: a tenth of the screen at a time
+        val moves = listOf(
+            R.string.framing_left to Offset(-0.1f, 0f), R.string.framing_right to Offset(0.1f, 0f),
+            R.string.framing_up to Offset(0f, -0.1f), R.string.framing_down to Offset(0f, 0.1f),
+        ).map { (name, by) ->
+            CustomAccessibilityAction(stringResource(name)) {
+                change { it.moved(by.x * frame.width, by.y * frame.height, 1f, 0f, 0f, whole, frame) }
+                true
+            }
+        }
         Canvas(
             Modifier
                 .align(Alignment.Center)
                 .aspectRatio(frame.width / frame.height.toFloat()) // all of an upright screen
+                .semantics {
+                    contentDescription = spoken
+                    stateDescription = place
+                    customActions = moves
+                }
                 .pointerInput(whole, frame) {
                     detectTransformGestures { middle, pan, zoom, _ ->
                         val by = frame.width / size.width.toFloat()

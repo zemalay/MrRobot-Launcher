@@ -252,6 +252,12 @@
     <string name="set_framing">move and zoom…</string>
     <string name="set_blur">blur</string>
     <string name="framing_zoom">zoom</string>
+    <string name="framing_picture">picture</string>
+    <string name="framing_place">center at %1$d percent from the left, %2$d percent from the top</string>
+    <string name="framing_left">move picture left</string>
+    <string name="framing_right">move picture right</string>
+    <string name="framing_up">move picture up</string>
+    <string name="framing_down">move picture down</string>
     <string name="use_picture">use this</string>
     <string name="picture_unreadable">Can\'t read this picture</string>
     <string name="wallpaper_locked">This phone does not allow changing the wallpaper</string>
