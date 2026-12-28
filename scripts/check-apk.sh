@@ -18,7 +18,7 @@ if [ "$size" -gt "$max" ]; then
     status=1
 fi
 # Every permission is a decision of its own, so only these may be asked for
-allowed="android\.permission\.REQUEST_DELETE_PACKAGES|io\.github\.zemalay\.mrrobot(\.[a-z]+)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+allowed="android\.permission\.(REQUEST_DELETE_PACKAGES|SET_WALLPAPER)|io\.github\.zemalay\.mrrobot(\.[a-z]+)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 extra="$(grep '^uses-permission' <<< "$permissions" | grep -vE "name='($allowed)'" || true)"
 if [ -n "$extra" ]; then
     echo "FAIL: permission that is not on the list"

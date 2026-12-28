@@ -2,6 +2,7 @@ package io.github.zemalay.mrrobot.ui
 
 import android.app.ActivityOptions
 import android.app.SearchManager
+import android.app.WallpaperManager
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -23,7 +24,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
 import androidx.compose.foundation.ScrollState
@@ -53,6 +56,7 @@ import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.apps.Entry
 import io.github.zemalay.mrrobot.apps.LaunchResult
 import io.github.zemalay.mrrobot.data.AppSettings
+import io.github.zemalay.mrrobot.data.Crop
 import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.UsageLog
@@ -94,6 +98,7 @@ import io.github.zemalay.mrrobot.ui.settings.Section
 import io.github.zemalay.mrrobot.ui.settings.SettingsPanel
 import io.github.zemalay.mrrobot.ui.settings.Situation
 import io.github.zemalay.mrrobot.ui.settings.Task
+import io.github.zemalay.mrrobot.ui.settings.withWallpaper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -109,6 +114,8 @@ class HomeActivity : ComponentActivity() {
     private var isHome by mutableStateOf(true)
     private var follow by mutableStateOf<Layer.NameActions?>(null) // the app whose name has just moved
     private val askForHome = registerForActivityResult(StartActivityForResult()) { isHome = checkIsHome() }
+
+    private val pickPicture = registerForActivityResult(PickVisualMedia()) { it?.let(::readPicture) }
 
     private val pickFont = registerForActivityResult(OpenDocument()) { it?.let(::readFont) }
 
@@ -142,11 +149,14 @@ class HomeActivity : ComponentActivity() {
             // Null until the use is known: names that grow later would move the others
             val sizes = remember(page, used) { if (page.look.base.size is Size.ByUsage) used?.let { sizes(page.look.base, page.apps, it) } else emptyMap() }
             LaunchedEffect(Unit) { tellSkipped(saved.fonts) }
-            LaunchedEffect(look.colors.background, look.bars) { applyToWindow(look) }
+            val framing = layers.top is Layer.Framing
+            LaunchedEffect(look.colors.background, look.bars, framing) { applyToWindow(look) }
+            LaunchedEffect(inSettings) { if (inSettings) app.wallpaper.refresh() else app.wallpaper.finish() }
             HomeScreen(
                 entries = arranged?.names.takeIf { sizes != null },
                 pinned = arranged?.pinned ?: 0,
                 look = look,
+                behind = { app.wallpaper.preview },
                 apps = page.apps,
                 fonts = page.fonts,
                 sizes = sizes.orEmpty(),
@@ -217,6 +227,14 @@ class HomeActivity : ComponentActivity() {
                     RenamePanel(layer.menu.entry, onSave = { rename(layer.menu, it) }, onBack = layers::back)
                     CloseBeforeKeyboard()
                 }
+                is Layer.Framing -> FramingScreen(
+                    layer.picture, remember { app.wallpaper.screen }, layers.crop, onCrop = { layers.crop = it(layers.crop) },
+                    onUse = {
+                        app.wallpaper.use(layer.picture, layers.crop, layer.isNew)
+                        layers.back()
+                    },
+                    onCancel = layers::back,
+                )
                 is Layer.Settings -> {
                     val phone = LocalConfiguration.current
                     val density = LocalDensity.current
@@ -232,6 +250,7 @@ class HomeActivity : ComponentActivity() {
                             app.fonts.ready[seen.base.drawn.font] ?: page.fonts.getValue(look.base.drawn.font), app.fonts, density,
                             used = used.orEmpty(), installed = entries.orEmpty(), use = use ?: UsageLog(), sp = own?.let { sizes?.get(it.key) } ?: seen.base.drawn.sp,
                             twoLines = if (layers.characters) 0 else names.broken, // not of the letters shown instead
+                            blur = app.wallpaper.current?.blur,
                             samples = remember(arranged) { arranged?.names.orEmpty().map { it.name }.distinct().take(3) },
                         ),
                         onChange = { change(target, it) }, // a field that is left as the panel closes still means this one
@@ -257,6 +276,7 @@ class HomeActivity : ComponentActivity() {
                         onSearchApps = { layers.open(Layer.Prompt) },
                         onFont = fontActions,
                         onApp = appActions,
+                        onBlur = app.wallpaper::blur,
                         onPresets = { edit -> app.settings.edit { it.copy(textPresets = edit(it.textPresets)) } },
                     )
                 }
@@ -343,6 +363,16 @@ class HomeActivity : ComponentActivity() {
         apps.setHomeVisible(true)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (inSettings) app.wallpaper.refresh() // it may have been changed elsewhere
+        val before = layers.wallpaperBefore ?: return
+        layers.wallpaperBefore = null
+        if (app.wallpaper.number != before) app.settings.edit { it.copy(look = it.look.withWallpaper(true)) }
+    }
+
+    private val inSettings get() = layers.top is Layer.Settings || layers.top is Layer.Framing
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         // Other apps and dialogs can bring the bars back
@@ -362,12 +392,14 @@ class HomeActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = light
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             fun set(hidden: Boolean, bars: Int) = if (hidden) hide(bars) else show(bars)
-            set(look.bars.hideStatus, WindowInsetsCompat.Type.statusBars())
-            set(look.bars.hideNavigation, WindowInsetsCompat.Type.navigationBars())
+            val all = layers.top is Layer.Framing
+            set(all || look.bars.hideStatus, WindowInsetsCompat.Type.statusBars())
+            set(all || look.bars.hideNavigation, WindowInsetsCompat.Type.navigationBars())
         }
     }
 
     override fun onStop() {
+        app.wallpaper.setNow()
         val order = order()
         apps.setHomeVisible(false, recreated = isChangingConfigurations)
         if (order() != order) scroll.dispatchRawDelta(-scroll.value.toFloat()) // other names stand here now
@@ -428,8 +460,14 @@ class HomeActivity : ComponentActivity() {
     /** [target] is the app whose settings are open. */
     private fun start(task: Task, target: String?) = try {
         when (task) {
-            Task.PICK_WALLPAPER ->
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), getString(R.string.set_wallpaper)))
+            Task.PICK_PICTURE ->
+                if (app.wallpaper.allowed) pickPicture.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                else Toast.makeText(this, R.string.wallpaper_locked, Toast.LENGTH_LONG).show()
+            Task.FRAME_PICTURE -> frameAgain()
+            Task.PICK_LIVE -> {
+                startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+                layers.wallpaperBefore = app.wallpaper.number
+            }
             Task.FORGET_USE -> {
                 val now = System.currentTimeMillis()
                 app.usage.edit { if (target != null) it.forgotten(target, now) else UsageLog(trackingSince = now) }
@@ -513,6 +551,31 @@ class HomeActivity : ComponentActivity() {
                 Toast.makeText(app, app.getString(e.why, e.of), Toast.LENGTH_LONG).show()
                 layers.reading = null
             }
+        }
+    }
+
+    /** Goes on when the activity is recreated, as with fonts. */
+    private fun readPicture(uri: Uri) {
+        val (app, layers) = app to layers
+        layers.picking = layers.viewModelScope.launch {
+            try {
+                layers.frame(app.wallpaper.read(uri), Crop(), isNew = true)
+            } catch (e: Refusal) {
+                Toast.makeText(app, e.why, Toast.LENGTH_LONG).show()
+                layers.picking = null
+            }
+        }
+    }
+
+    private fun frameAgain() {
+        val (app, layers) = app to layers
+        if (layers.picking != null) return
+        layers.picking = layers.viewModelScope.launch {
+            val picture = app.wallpaper.stored()
+            val crop = app.wallpaper.current?.crop // of that picture, once it is set
+            if (crop != null && picture != null) return@launch layers.frame(picture, crop, isNew = false)
+            Toast.makeText(app, R.string.picture_unreadable, Toast.LENGTH_LONG).show()
+            layers.picking = null
         }
     }
 

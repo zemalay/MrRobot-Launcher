@@ -90,6 +90,7 @@ import io.github.zemalay.mrrobot.ui.Layers
 import io.github.zemalay.mrrobot.ui.argb
 import io.github.zemalay.mrrobot.ui.exactWeights
 import io.github.zemalay.mrrobot.ui.nameStyle
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -205,6 +206,7 @@ fun SettingsPanel(
     onSearchApps: () -> Unit,
     onFont: FontActions,
     onApp: AppActions,
+    onBlur: (Int) -> Unit,
     onPresets: EditPresets,
 ) {
     val preset = (now.presets + builtInPresets).find { it.id == layer.preset }
@@ -234,7 +236,7 @@ fun SettingsPanel(
             Title(name, unsaved)
             Scrolling(preset.id) { PresetDetails(preset, now, onChange, onDetails = { layers.top = layer.copy(preset = it) }, onPresets) }
         } else {
-            Screen(name, layer, layers, now, onChange, onResetAll, onOffer, onTask, onSearchApps, onFont, onApp, onPresets)
+            Screen(name, layer, layers, now, onChange, onResetAll, onOffer, onTask, onSearchApps, onFont, onApp, onBlur, onPresets)
         }
         if (bar) DraftBar(layers, onApply)
     }
@@ -253,6 +255,7 @@ private fun ColumnScope.Screen(
     onSearchApps: () -> Unit,
     onFont: FontActions,
     onApp: AppActions,
+    onBlur: (Int) -> Unit,
     onPresets: EditPresets,
 ) {
     val unsaved = layers.draft != null
@@ -262,7 +265,7 @@ private fun ColumnScope.Screen(
         key(setting.title) {
             SettingRow(
                 setting, now, marks = now.app == null || setting in marked, isOpen = layer.open == setting.title,
-                onOpen = { layers.top = layer.copy(open = if (it) setting.title else null) }, onChange, onTask, onApp,
+                onOpen = { layers.top = layer.copy(open = if (it) setting.title else null) }, onChange, onTask, onApp, onBlur,
             )
         }
     }
@@ -395,7 +398,9 @@ private fun ColumnScope.Scrolling(id: Any?, content: @Composable ColumnScope.() 
 private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
     val summary = when (section) {
         Section.TEXT -> "${fontName(now.drawn.font, now.imported)}, ${sizeText(now.drawn)}"
-        Section.COLORS -> now.look.colors.run { "${hexOf(text)}, ${hexOf(accent)}, ${hexOf(background)}" }
+        Section.COLORS -> now.look.colors.run {
+            "${hexOf(text)}, ${hexOf(accent)}, ${if (now.look.showsWallpaper) stringResource(R.string.set_wallpaper) else hexOf(background)}"
+        }
         Section.LAYOUT -> now.look.layout.run {
             val how = if (columns == 0) stringResource(R.string.columns_flowing) else pluralStringResource(R.plurals.columns, columns, columns)
             val order = if (sort == SortBy.NAME && !reversed) null else stringResource(sortNames.getValue(sort))
@@ -448,7 +453,7 @@ private fun ResetEverything(onReset: () -> Unit) {
 @Composable
 private fun SettingRow(
     setting: Setting, now: Situation, marks: Boolean, isOpen: Boolean, onOpen: (Boolean) -> Unit,
-    onChange: ((Look) -> Look) -> Unit, onTask: (Task) -> Unit, onApp: AppActions,
+    onChange: ((Look) -> Look) -> Unit, onTask: (Task) -> Unit, onApp: AppActions, onBlur: (Int) -> Unit,
 ) {
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(isOpen) {
@@ -491,6 +496,10 @@ private fun SettingRow(
                         onChange { control.prop.set(it, value) }
                     }
                 }
+                Control.Blur -> {
+                    BasicText(title, rest, style = Ink.text)
+                    SliderValue(title, now.percent, percents, 1f, stringResource(R.string.unit_percent)) { onBlur(it.roundToInt()) }
+                }
                 is Control.Choice<*>, Control.Pinned -> BasicText(title, rest, style = Ink.text)
             }
             if (prop != null && marks && now.app != null && !prop.changed(now)) {
@@ -518,7 +527,8 @@ private fun SettingRow(
                 onChange { control.prop.set(it, value) }
             }
             Control.Pinned -> PinnedApps(now, onApp)
-            is Control.ColorValue -> if (isOpen) ColorPicker(control.prop.get(now.look)) { value -> onChange { control.prop.set(it, value) } }
+            Control.Blur -> SliderRow(title, now.percent, percents, 1f) { onBlur(it.roundToInt()) }
+            is Control.ColorValue -> if (isOpen) ColorPicker(control.prop.get(now.look), control.opacity) { value -> onChange { control.prop.set(it, value) } }
             else -> Unit
         }
     }
@@ -535,6 +545,9 @@ private fun <T> Choices(control: Control.Choice<T>, now: Situation, onChange: ((
         }
     }
 }
+
+private val percents = 0f..100f
+private val Situation.percent get() = (blur ?: 0).toFloat()
 
 /** Only a warning, and only when the background is solid enough to judge. */
 private fun hardToRead(text: Int, background: Int): Boolean {

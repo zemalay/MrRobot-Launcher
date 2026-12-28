@@ -4,6 +4,9 @@
     <!-- Only lets the launcher ask; Android shows its own question every time -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- Only sets a picture chosen in the settings; it cannot read the wallpaper -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
     <!-- Lets the launcher see every app that has a launcher icon -->
     <queries>
         <intent>
