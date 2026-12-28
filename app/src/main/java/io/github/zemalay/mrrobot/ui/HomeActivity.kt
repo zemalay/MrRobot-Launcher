@@ -351,13 +351,10 @@ class HomeActivity : ComponentActivity() {
 
     private fun applyToWindow(look: Look) {
         val background = look.colors.background
-        if (Color.alpha(background) < 255) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-            window.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-            window.setBackgroundDrawable(Color.BLACK.toDrawable())
-        }
+        // Also when the page hides it: this is how Android knows a home page. Otherwise it may slide
+        // pages and apps sideways, as between two apps, whatever animation was asked for.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        window.setBackgroundDrawable((if (Color.alpha(background) < 255) Color.TRANSPARENT else Color.BLACK).toDrawable())
         WindowCompat.getInsetsController(window, window.decorView).run {
             // A mostly clear background says nothing about the wallpaper behind it; white is the safer guess
             val light = Color.alpha(background) >= 128 && Color.luminance(background) > 0.5f
