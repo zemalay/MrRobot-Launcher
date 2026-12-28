@@ -146,7 +146,7 @@ One `:app` module plus `:baselineprofile`, which holds the startup profile gener
 - **App shortcuts:** need the launcher to be the default; otherwise that menu section is absent.
 - **Pinned shortcuts:** accepted through `CONFIRM_PIN_SHORTCUT` after a confirm screen, then shown as names on the page. The old install-shortcut broadcast is dropped.
 - **System bars:** drawing behind them is mandatory at this target, so insets are applied everywhere, including the keyboard. Hiding them is a setting; a swipe shows them briefly.
-- **Background:** a solid color is painted by the app over the wallpaper, so the lock screen is never changed. For an image, settings opens Android's wallpaper picker.
+- **Background:** a solid color is painted by the app over the wallpaper, so the lock screen is never changed. The window always says that the wallpaper is behind it, because otherwise Samsung's Android 17 slides the page and the opened app sideways. For an image, settings opens Android's wallpaper picker.
 - **Notification marks:** opt-in through notification access. Only which apps have a notification is held, in memory. Text is never read or stored.
 - **Lock and notification panel:** one opt-in accessibility service that receives no events and cannot read the screen. Locking needs API 28. A screen explaining this comes before the Android setting.
 - **Sideloaded builds:** Android 13+ blocks both of those permissions until "Allow restricted settings" is turned on in app info. The explaining screens say so.
