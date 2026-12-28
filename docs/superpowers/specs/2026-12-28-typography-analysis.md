@@ -35,6 +35,16 @@ Status: **approved by Geovannio on 2026-12-28, with T1 to T8 as recommended.**
 | Color is part of a style | Presets leave it alone, also your own | Colors have their own settings |
 | Restore built-in presets | Not needed | They cannot be changed; "make a copy" gives one that is yours |
 
+**Step 4 was built on 2026-12-28 as version 0.6.0** and differs in these points:
+
+| Here | Built | Why |
+|---|---|---|
+| New file `ui/AppPanel.kt` | The text settings are reused, with an app as their target | One list of settings; what is added there later works for apps too |
+| Deleting a font falls back to the phone's font | Single apps go back to the page's font | A third font would look like a mistake |
+| All text settings | "Automatic weight" and presets are for the page only | For an app, no weight means inherited |
+| One draft | The page and each app have their own | Applying one must not apply another that is out of sight |
+| Fonts load in parallel | One after the other | Five fonts start in 366 ms, one in 329 ms; the limit is 500 ms |
+
 It builds on the [approved preferences proposal](2026-12-28-advanced-preferences-analysis.md) (called "the proposal" below) and on version 0.2.0. Where this request and the proposal disagree, section 1 lists the decision.
 
 ## 1. Summary and decisions

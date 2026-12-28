@@ -29,6 +29,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -46,10 +47,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
@@ -61,6 +66,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.data.Bars
@@ -68,6 +74,9 @@ import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.rules.builtInPresets
 import io.github.zemalay.mrrobot.ui.Layer
 import io.github.zemalay.mrrobot.ui.Layers
+import io.github.zemalay.mrrobot.ui.argb
+import io.github.zemalay.mrrobot.ui.exactWeights
+import io.github.zemalay.mrrobot.ui.nameStyle
 import java.text.Normalizer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -121,9 +130,10 @@ private fun Title(text: String, unsaved: Boolean = false, onReset: (() -> Unit)?
 }
 
 @Composable
-fun NameActionsPanel(name: String, onInfo: () -> Unit, onSettings: () -> Unit) = Panel(name) {
+fun NameActionsPanel(name: String, onInfo: () -> Unit, onAppearance: () -> Unit, onSettings: () -> Unit) = Panel(name) {
     Title(name)
     ActionText(stringResource(R.string.app_info), Modifier.fillMaxWidth(), onClick = onInfo)
+    ActionText(stringResource(R.string.app_appearance), Modifier.fillMaxWidth(), onClick = onAppearance)
     ActionText(stringResource(R.string.launcher_settings), Modifier.fillMaxWidth(), onClick = onSettings)
 }
 
@@ -145,7 +155,9 @@ fun SettingsPanel(
         layers.candidate != null -> stringResource(R.string.font_new)
         inspected != null -> inspected.name
         preset != null -> preset.name
-        layer.open == R.string.set_font || layer.open == R.string.set_preset -> stringResource(layer.open)
+        layer.open == R.string.set_font || layer.open == R.string.set_preset ->
+            listOfNotNull(now.app?.name, stringResource(layer.open)).joinToString()
+        now.app != null -> listOf(now.app.name, stringResource(R.string.app_appearance)).joinToString()
         else -> stringResource(layer.section?.title ?: R.string.settings)
     }
     val unsaved = layers.draft != null
@@ -183,10 +195,12 @@ private fun ColumnScope.Screen(
     onPresets: EditPresets,
 ) {
     val unsaved = layers.draft != null
+    // An app's own value is marked once, however many settings it has
+    val marked = if (now.app == null) emptyList() else allSettings.filter { it.isShown(now) }.distinctBy { it.control.prop?.part }
     val row: @Composable (Setting) -> Unit = { setting ->
         key(setting.title) {
             SettingRow(
-                setting, now, isOpen = layer.open == setting.title,
+                setting, now, marks = now.app == null || setting in marked, isOpen = layer.open == setting.title,
                 onOpen = { layers.top = layer.copy(open = if (it) setting.title else null) }, onChange, onTask,
             )
         }
@@ -196,7 +210,7 @@ private fun ColumnScope.Screen(
         Scrolling(layer.open) { PresetList(now, onChange, onDetails = { layers.top = layer.copy(preset = it) }, onPresets) }
     } else if (layer.open == R.string.set_font) {
         val font = (allSettings.first { it.title == R.string.set_font }.control as Control.FontId).prop
-        Title(name, unsaved, onReset = if (font.changed(now)) ({ onChange { font.reset(it, now.fresh) } }) else null)
+        Title(name, unsaved, onReset = if (font.changed(now)) ({ onChange { font.reset(it, now) } }) else null)
         Scrolling(layer.open) {
             FontList(
                 now, layers.reading != null, onChoose = { id -> onChange { font.set(it, id) } },
@@ -206,9 +220,12 @@ private fun ColumnScope.Screen(
     } else if (layer.section != null) {
         val settings = allSettings.filter { it.section == layer.section }
         val changed = settings.mapNotNull { it.control.prop }.filter { it.changed(now) }
-        Title(name, unsaved, onReset = if (changed.isEmpty()) null else ({ onChange { changed.fold(it) { look, prop -> prop.reset(look, now.fresh) } } }))
+        Title(name, unsaved, onReset = if (changed.isEmpty()) null else ({ onChange { changed.fold(it) { look, prop -> prop.reset(look, now) } } }))
+        // On a phone held sideways a keyboard leaves no room for it
+        if (now.app != null && with(now.density) { LocalWindowInfo.current.containerSize.height.toDp() } >= 480.dp) NameSample(now, now.app.name)
         Scrolling(layer.section) {
-            val (more, first) = settings.filter { it.shown(now) }.partition { it.more }
+            if (now.app != null) BasicText(stringResource(R.string.app_appearance_about), Modifier.padding(vertical = 8.dp), style = Ink.small)
+            val (more, first) = settings.filter { it.isShown(now) }.partition { it.more }
             first.forEach { row(it) }
             if (more.isNotEmpty()) {
                 var open by rememberSaveable { mutableStateOf(false) }
@@ -230,13 +247,30 @@ private fun ColumnScope.Screen(
                 val wanted = plain(search)
                 val found = allSettings.filter { setting ->
                     val words = listOfNotNull(setting.section.title, setting.title, setting.about)
-                    setting.shown(now) && words.any { wanted in plain(texts.getString(it)) }
+                    setting.isShown(now) && words.any { wanted in plain(texts.getString(it)) }
                 }
                 if (found.isEmpty()) BasicText(stringResource(R.string.search_nothing), Modifier.padding(vertical = 12.dp), style = Ink.text)
                 found.forEach { row(it) }
             }
         }
     }
+}
+
+/** The [name] as on the page, which may not be able to scroll it clear of the panel. */
+@Composable
+private fun NameSample(now: Situation, name: String) = CompositionLocalProvider(LocalFontFamilyResolver provides exactWeights()) {
+    val drawn = now.drawn
+    val style = nameStyle(now.look, now.font)
+    BasicText(
+        drawn.letterCase.apply(name, LocalConfiguration.current.locales[0]),
+        Modifier
+            .fillMaxWidth()
+            .background(Color(now.look.colors.background or (255 shl 24)))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .clearAndSetSemantics {},
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = style.copy(fontSize = drawn.sp.coerceAtMost(40f).sp),
+    )
 }
 
 /** Decides what becomes of the draft, and shows more of the page. */
@@ -335,7 +369,7 @@ private fun ResetEverything(onReset: () -> Unit) {
 
 @Composable
 private fun SettingRow(
-    setting: Setting, now: Situation, isOpen: Boolean, onOpen: (Boolean) -> Unit,
+    setting: Setting, now: Situation, marks: Boolean, isOpen: Boolean, onOpen: (Boolean) -> Unit,
     onChange: ((Look) -> Look) -> Unit, onTask: (Task) -> Unit,
 ) {
     val view = remember { BringIntoViewRequester() }
@@ -371,13 +405,22 @@ private fun SettingRow(
                 }
                 is Control.Choice<*> -> BasicText(title, rest, style = Ink.text)
             }
-            if (prop != null && prop.changed(now)) {
-                ActionText("   " + stringResource(R.string.reset), color = Ink.quiet, spoken = stringResource(R.string.reset_what, title)) { onChange { prop.reset(it, now.fresh) } }
+            if (prop != null && marks && now.app != null && !prop.changed(now)) {
+                val inherited = stringResource(R.string.inherited)
+                BasicText("   $inherited", Modifier.semantics { contentDescription = "$title, $inherited" }, style = Ink.small)
+            }
+            if (prop != null && marks && prop.changed(now)) {
+                ActionText("   " + stringResource(R.string.reset), color = Ink.quiet, spoken = stringResource(R.string.reset_what, title)) { onChange { prop.reset(it, now) } }
             }
         }
         setting.about?.let { BasicText(stringResource(it), style = Ink.small) }
         setting.note(now)?.let { BasicText(stringResource(it), style = Ink.small) }
-        if (setting.title == R.string.set_text_color && hardToRead(now.look)) {
+        val color = when (setting.title) {
+            R.string.set_text_color -> now.look.colors.text
+            R.string.set_own_color -> now.drawn.color.argb(now.look.colors)
+            else -> null
+        }
+        if (color != null && hardToRead(color, now.look.colors.background)) {
             BasicText(stringResource(R.string.hard_to_read), style = Ink.small.copy(color = Ink.red))
         }
         when (control) {
@@ -404,8 +447,7 @@ private fun <T> Choices(control: Control.Choice<T>, now: Situation, onChange: ((
 }
 
 /** Only a warning, and only when the background is solid enough to judge. */
-private fun hardToRead(look: Look): Boolean {
-    val background = look.colors.background
+private fun hardToRead(text: Int, background: Int): Boolean {
     if (background ushr 24 < 128) return false
-    return ColorUtils.calculateContrast(look.colors.text, background or (255 shl 24)) < 3
+    return ColorUtils.calculateContrast(text, background or (255 shl 24)) < 3
 }

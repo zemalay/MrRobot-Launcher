@@ -5,37 +5,50 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zemalay.mrrobot.R
-import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.data.Limits
 import io.github.zemalay.mrrobot.data.Look
-import io.github.zemalay.mrrobot.data.TextPreset
+import io.github.zemalay.mrrobot.data.Settings
 import io.github.zemalay.mrrobot.fonts.Weights
 import io.github.zemalay.mrrobot.fonts.builtInFonts
 import io.github.zemalay.mrrobot.model.LetterCase
 import io.github.zemalay.mrrobot.model.Shadow
 import io.github.zemalay.mrrobot.model.Size
 import io.github.zemalay.mrrobot.model.Style
+import io.github.zemalay.mrrobot.model.Tint
 import io.github.zemalay.mrrobot.rules.Drawn
 import io.github.zemalay.mrrobot.rules.drawn
 import io.github.zemalay.mrrobot.ui.Fonts
 import io.github.zemalay.mrrobot.ui.LoadedFont
+import io.github.zemalay.mrrobot.ui.argb
 
 enum class Section(@StringRes val title: Int) {
     TEXT(R.string.section_text), COLORS(R.string.section_colors), BARS(R.string.section_bars)
 }
 
+/** A value of a [Style] that an app can have of its own. Several settings can belong to one part. */
+class Part(val own: (Style) -> Any?, val clear: (Style) -> Style)
+
 /** One value inside a [Look]: how to read it and how to change it. */
-class Prop<T>(val get: (Look) -> T, val set: (Look, T) -> Look) {
-    fun changed(now: Situation) = get(now.look) != get(now.fresh)
-    fun reset(look: Look, fresh: Look) = set(look, get(fresh))
+class Prop<T>(val part: Part? = null, val get: (Look) -> T, val set: (Look, T) -> Look) {
+    /** For a single app: whether it has its own value. */
+    fun changed(now: Situation) = if (now.app != null) part?.own(now.app.style) != null else get(now.look) != get(now.fresh)
+
+    fun reset(look: Look, now: Situation) =
+        if (now.app == null) set(look, get(now.fresh)) else look.copy(base = part?.clear(look.base) ?: look.base)
 }
+
+/** The app whose settings are open, with what it does not take from the page. */
+class OwnStyle(val name: String, val style: Style)
 
 /** What a setting may need to know to decide whether and how to show itself. */
 class Situation(
-    val look: Look, val applied: Look, val fresh: Look, // with the draft, without it, as on a new install
-    val font: LoadedFont, val fonts: Fonts, val imported: List<ImportedFont>, val presets: List<TextPreset>,
-    val density: Density, val samples: List<String>,
+    val look: Look, val saved: Settings, val fresh: Look, // with the draft, without it, as on a new install
+    val app: OwnStyle?, // then [look] is that of its name
+    val automatic: Int, // the weight when none is set
+    val font: LoadedFont, val fonts: Fonts, val density: Density, val samples: List<String>,
 ) {
+    val imported get() = saved.fonts
+    val presets get() = saved.textPresets
     val drawn = look.base.drawn
 }
 
@@ -80,68 +93,97 @@ class Setting(
     @StringRes val about: Int? = null,
     val more: Boolean = false, // folded away until asked for
     val note: (Situation) -> Int? = { null }, // said only when it applies
-    val shown: (Situation) -> Boolean = { true },
-)
+    private val forApp: Boolean? = null, // null: for the page and for single apps
+    private val shown: (Situation) -> Boolean = { true },
+) {
+    fun isShown(now: Situation) = (forApp == null || forApp == (now.app != null)) && shown(now)
+}
+
+private val FONT = Part({ it.font }) { it.copy(font = null) }
+private val WEIGHT = Part({ it.weight }) { it.copy(weight = null) }
+private val SIZE = Part({ it.size }) { it.copy(size = null) }
+private val COLOR = Part({ it.color }) { it.copy(color = null) }
+private val SPACING = Part({ it.letterSpacing }) { it.copy(letterSpacing = null) }
+private val CASE = Part({ it.letterCase }) { it.copy(letterCase = null) }
+private val LINE = Part({ it.lineHeight }) { it.copy(lineHeight = null) }
+private val SLANTED = Part({ it.slanted }) { it.copy(slanted = null) }
+private val UNDERLINE = Part({ it.underline }) { it.copy(underline = null) }
+private val STRIKE = Part({ it.strike }) { it.copy(strike = null) }
+private val LIGATURES = Part({ it.ligatures }) { it.copy(ligatures = null) }
+private val SHADOW = Part({ it.shadow }) { it.copy(shadow = null) }
 
 /** Every setting, once. The panel, search and reset all work from this list. */
 val allSettings: List<Setting> = listOf(
-    Setting(Section.TEXT, R.string.set_preset, Control.Preset, R.string.set_preset_about),
+    Setting(Section.TEXT, R.string.set_preset, Control.Preset, R.string.set_preset_about, forApp = false),
     Setting(
-        Section.TEXT, R.string.set_font, Control.FontId(base({ font }) { copy(font = it) }),
+        Section.TEXT, R.string.set_font, Control.FontId(base(FONT, { font }) { copy(font = it) }),
         note = { it.font.problem },
     ),
     Setting(
         Section.TEXT, R.string.set_weight_auto,
-        Control.Toggle(base({ weight == null }) { on -> copy(weight = if (on) null else usualWeight(font)) }),
-        R.string.set_weight_auto_about,
+        Control.Toggle(base(WEIGHT, { weight == null }) { on -> copy(weight = if (on) null else usualWeight(font)) }),
+        R.string.set_weight_auto_about, forApp = false,
     ),
     Setting(
         Section.TEXT, R.string.set_weight,
         Control.Slider(
-            base({ (weight ?: 0).toFloat() }) { copy(weight = it.toInt()) }, 1f, R.string.unit_none,
-            current = { it.font.weights.nearest(it.drawn.weight ?: 400).toFloat() },
+            base(WEIGHT, { (weight ?: 0).toFloat() }) { copy(weight = it.toInt()) }, 1f, R.string.unit_none,
+            current = { it.font.weights.nearest(it.drawn.weight ?: it.automatic).toFloat() },
         ) { now -> (now.font.weights as? Weights.Range)?.all?.let { it.first.toFloat()..it.last.toFloat() } ?: 100f..900f },
-        shown = { it.drawn.weight != null && it.font.weights is Weights.Range },
+        shown = { (it.drawn.weight != null || it.app != null) && it.font.weights is Weights.Range },
     ),
     Setting(
         Section.TEXT, R.string.set_weight_steps,
         Control.Choice(
-            base({ weight }) { copy(weight = it) },
-            current = { now -> now.drawn.weight?.let(now.font.weights::nearest) },
+            base<Int?>(WEIGHT, { weight }) { copy(weight = it) },
+            current = { now -> now.font.weights.nearest(now.drawn.weight ?: now.automatic) },
         ) { now -> (now.font.weights as? Weights.Steps)?.all.orEmpty().map { Option(it, weightNames[it]) } },
-        shown = { now -> now.drawn.weight != null && (now.font.weights as? Weights.Steps)?.all.orEmpty().size > 1 },
+        shown = { now -> (now.drawn.weight != null || now.app != null) && (now.font.weights as? Weights.Steps)?.all.orEmpty().size > 1 },
     ),
     Setting(
         Section.TEXT, R.string.set_size,
-        Control.Slider(base({ sp }) { copy(size = Size.Fixed(it)) }, 1f, R.string.unit_sp) { 10f..72f },
+        Control.Slider(base(SIZE, { sp }) { copy(size = Size.Fixed(it)) }, 1f, R.string.unit_sp) { 10f..72f },
+    ),
+    Setting(
+        Section.TEXT, R.string.set_own_color,
+        Control.Choice(base(COLOR, { color }) { copy(color = it) }) { now ->
+            val own = now.drawn.color as? Tint.Custom ?: Tint.Custom(now.drawn.color.argb(now.look.colors))
+            listOf(Option(Tint.Text, R.string.set_text_color), Option(Tint.Accent, R.string.set_accent), Option(own, R.string.color_own))
+        },
+        forApp = true,
+    ),
+    Setting(
+        Section.TEXT, R.string.set_own_color_value,
+        Control.ColorValue(base(COLOR, { (color as? Tint.Custom)?.argb ?: 0 }) { copy(color = Tint.Custom(it)) }),
+        forApp = true, shown = { it.drawn.color is Tint.Custom },
     ),
     Setting(
         Section.TEXT, R.string.set_spacing,
-        Control.Slider(base({ letterSpacing }) { copy(letterSpacing = it) }, 0.01f, R.string.unit_em) { Limits.letterSpacing },
+        Control.Slider(base(SPACING, { letterSpacing }) { copy(letterSpacing = it) }, 0.01f, R.string.unit_em) { Limits.letterSpacing },
     ),
     Setting(
         Section.TEXT, R.string.set_case,
-        Control.Choice(base({ letterCase }) { copy(letterCase = it) }) {
+        Control.Choice(base(CASE, { letterCase }) { copy(letterCase = it) }) {
             caseNames.map { (case, name) -> Option(case, name) }
         },
     ),
     Setting(
         Section.TEXT, R.string.set_line_auto,
-        Control.Toggle(base({ lineHeight == 0f }) { on -> copy(lineHeight = if (on) 0f else 1.35f) }), more = true,
+        Control.Toggle(base(LINE, { lineHeight == 0f }) { on -> copy(lineHeight = if (on) 0f else 1.35f) }), more = true,
     ),
     Setting(
         Section.TEXT, R.string.set_line,
-        Control.Slider(base({ lineHeight }) { copy(lineHeight = it) }, 0.05f, R.string.unit_times) { Limits.lineHeight },
+        Control.Slider(base(LINE, { lineHeight }) { copy(lineHeight = it) }, 0.05f, R.string.unit_times) { Limits.lineHeight },
         more = true,
         // Rows are at least this high so that they can be tapped
         note = { now -> R.string.set_line_note.takeIf { with(now.density) { (now.drawn.sp * now.drawn.lineHeight).sp.toDp() <= 48.dp } } },
         shown = { it.drawn.lineHeight != 0f },
     ),
-    Setting(Section.TEXT, R.string.set_slanted, Control.Toggle(base({ slanted }) { copy(slanted = it) }), more = true),
-    Setting(Section.TEXT, R.string.set_underline, Control.Toggle(base({ underline }) { copy(underline = it) }), more = true),
-    Setting(Section.TEXT, R.string.set_strike, Control.Toggle(base({ strike }) { copy(strike = it) }), more = true),
+    Setting(Section.TEXT, R.string.set_slanted, Control.Toggle(base(SLANTED, { slanted }) { copy(slanted = it) }), more = true),
+    Setting(Section.TEXT, R.string.set_underline, Control.Toggle(base(UNDERLINE, { underline }) { copy(underline = it) }), more = true),
+    Setting(Section.TEXT, R.string.set_strike, Control.Toggle(base(STRIKE, { strike }) { copy(strike = it) }), more = true),
     Setting(
-        Section.TEXT, R.string.set_ligatures, Control.Toggle(base({ ligatures }) { copy(ligatures = it) }),
+        Section.TEXT, R.string.set_ligatures, Control.Toggle(base(LIGATURES, { ligatures }) { copy(ligatures = it) }),
         R.string.set_ligatures_about, more = true, shown = { it.font.ligatures },
     ),
     Setting(Section.TEXT, R.string.set_shadow, Control.Toggle(shadow({ on }) { copy(on = it) }), more = true),
@@ -166,17 +208,17 @@ val allSettings: List<Setting> = listOf(
     ),
     Setting(
         Section.COLORS, R.string.set_text_color,
-        Control.ColorValue(Prop({ it.colors.text }, { look, value -> look.copy(colors = look.colors.copy(text = value)) })),
+        Control.ColorValue(Prop(null, { it.colors.text }, { look, value -> look.copy(colors = look.colors.copy(text = value)) })),
     ),
     Setting(
         Section.COLORS, R.string.set_accent,
-        Control.ColorValue(Prop({ it.colors.accent }, { look, value -> look.copy(colors = look.colors.copy(accent = value)) })),
+        Control.ColorValue(Prop(null, { it.colors.accent }, { look, value -> look.copy(colors = look.colors.copy(accent = value)) })),
         R.string.set_accent_about,
     ),
     Setting(
         Section.COLORS, R.string.set_background,
         Control.ColorValue(
-            Prop({ it.colors.background }, { look, value -> look.copy(colors = look.colors.copy(background = value)) }),
+            Prop(null, { it.colors.background }, { look, value -> look.copy(colors = look.colors.copy(background = value)) }),
         ),
         R.string.set_background_about,
     ),
@@ -186,22 +228,22 @@ val allSettings: List<Setting> = listOf(
     ),
     Setting(
         Section.BARS, R.string.set_hide_status,
-        Control.Toggle(Prop({ it.bars.hideStatus }, { look, value -> look.copy(bars = look.bars.copy(hideStatus = value)) })),
+        Control.Toggle(Prop(null, { it.bars.hideStatus }, { look, value -> look.copy(bars = look.bars.copy(hideStatus = value)) })),
     ),
     Setting(
         Section.BARS, R.string.set_hide_navigation,
         Control.Toggle(
-            Prop({ it.bars.hideNavigation }, { look, value -> look.copy(bars = look.bars.copy(hideNavigation = value)) }),
+            Prop(null, { it.bars.hideNavigation }, { look, value -> look.copy(bars = look.bars.copy(hideNavigation = value)) }),
         ),
         R.string.set_hide_navigation_about,
     ),
 )
 
-private fun <T> base(get: Drawn.() -> T, set: Style.(T) -> Style) =
-    Prop({ it.base.drawn.get() }, { look, value: T -> look.copy(base = look.base.set(value)) })
+private fun <T> base(part: Part, get: Drawn.() -> T, set: Style.(T) -> Style) =
+    Prop(part, { it.base.drawn.get() }, { look, value: T -> look.copy(base = look.base.set(value)) })
 
 private fun <T> shadow(get: Shadow.() -> T, set: Shadow.(T) -> Shadow) =
-    base({ shadow.get() }) { value: T -> copy(shadow = (shadow ?: Shadow()).set(value)) }
+    base(SHADOW, { shadow.get() }) { value: T -> copy(shadow = (shadow ?: Shadow()).set(value)) }
 
 private fun shadowOn(now: Situation) = now.drawn.shadow.on
 

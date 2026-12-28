@@ -25,6 +25,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,6 +45,7 @@ import io.github.zemalay.mrrobot.MrRobotApp
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.apps.Entry
 import io.github.zemalay.mrrobot.apps.LaunchResult
+import io.github.zemalay.mrrobot.data.AppSettings
 import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.launched
@@ -52,11 +54,16 @@ import io.github.zemalay.mrrobot.data.Settings as Stored
 import io.github.zemalay.mrrobot.fonts.IMPORTED
 import io.github.zemalay.mrrobot.fonts.with
 import io.github.zemalay.mrrobot.fonts.withoutFont
+import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.newLook
+import io.github.zemalay.mrrobot.rules.changed
 import io.github.zemalay.mrrobot.rules.drawn
+import io.github.zemalay.mrrobot.rules.over
+import io.github.zemalay.mrrobot.rules.styled
 import io.github.zemalay.mrrobot.ui.settings.FontActions
 import io.github.zemalay.mrrobot.ui.settings.Ink
 import io.github.zemalay.mrrobot.ui.settings.NameActionsPanel
+import io.github.zemalay.mrrobot.ui.settings.OwnStyle
 import io.github.zemalay.mrrobot.ui.settings.Section
 import io.github.zemalay.mrrobot.ui.settings.SettingsPanel
 import io.github.zemalay.mrrobot.ui.settings.Situation
@@ -87,20 +94,23 @@ class HomeActivity : ComponentActivity() {
             val entries by apps.entries.collectAsStateWithLifecycle()
             val settings by app.settings.state.collectAsStateWithLifecycle()
             val saved = settings ?: return@setContent
-            val wanted = layers.shown(saved.look)
-            val (look, font) = page(wanted, saved.fonts, hasNames = entries != null) ?: return@setContent
+            val wanted = layers.shown(saved)
+            val page = page(wanted, hasNames = entries != null) ?: return@setContent
+            val look = page.look
             LaunchedEffect(Unit) { tellSkipped(saved.fonts) }
             LaunchedEffect(look.colors.background, look.bars) { applyToWindow(look) }
             HomeScreen(
                 entries = entries,
                 look = look,
-                font = font,
+                apps = page.apps,
+                fonts = page.fonts,
                 scroll = scroll,
                 showSetHome = !isHome,
                 covered = layers.top != Layer.None,
                 samples = if (layers.characters) characters else null,
+                samplesOf = layers.target,
                 onOpen = { entry, bounds -> if (layers.top == Layer.None) open(entry, bounds) else layers.close() },
-                onLongPress = { entry, bounds -> layers.open(Layer.NameActions(entry, bounds)) },
+                onLongPress = { entry, bounds -> layers.open(Layer.NameActions(entry, bounds, scroll.value)) },
                 onSetHome = { if (layers.top == Layer.None) requestHome() else layers.close() },
                 onEmpty = { layers.open(Layer.Settings()) },
                 onEmptyTap = { layers.close() },
@@ -115,26 +125,36 @@ class HomeActivity : ComponentActivity() {
                         layers.close()
                         report(layer.entry, apps.openAppInfo(layer.entry, layer.bounds))
                     },
+                    onAppearance = {
+                        layers.open(Layer.Settings(Section.TEXT, app = layer))
+                        bringUp(layer)
+                    },
                     onSettings = { layers.open(Layer.Settings()) },
                 )
                 is Layer.Settings -> {
                     val phone = LocalConfiguration.current
                     val density = LocalDensity.current
+                    val target = layers.target
+                    val own = layer.app?.entry?.let { OwnStyle(it.name, wanted.apps[it.key.encode()]?.style ?: Style()) }
+                    val seen = if (own == null) wanted.look else wanted.look.copy(base = own.style.over(wanted.look.base))
                     SettingsPanel(
                         layer = layer,
                         layers = layers,
                         now = Situation(
-                            wanted, saved.look, newLook(phone), font, app.fonts, saved.fonts, saved.textPresets, density,
+                            seen, saved, newLook(phone), own, automaticWeight(phone),
+                            app.fonts.ready[seen.base.drawn.font] ?: page.fonts.getValue(look.base.drawn.font), app.fonts, density,
                             samples = remember(entries) { entries.orEmpty().map { it.name }.distinct().take(3) },
                         ),
-                        onChange = ::change,
+                        onChange = { change(target, it) }, // a field that is left as the panel closes still means this one
                         onApply = {
-                            layers.draft?.let { style -> app.settings.edit { it.copy(look = it.look.copy(base = style)) } }
+                            layers.draft?.let { style ->
+                                app.settings.edit { if (target != null) it.styled(target, style) else it.copy(look = it.look.copy(base = style)) }
+                            }
                             layers.draft = null
                         },
                         onResetAll = {
-                            layers.draft = null
-                            app.settings.edit { it.copy(look = newLook(phone)) }
+                            layers.dropDrafts()
+                            app.settings.edit { it.copy(look = newLook(phone), apps = emptyMap()) }
                         },
                         onTask = ::start,
                         onFont = fontActions,
@@ -145,24 +165,33 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    private class Page(val look: Look, val font: LoadedFont) {
-        operator fun component1() = look
-        operator fun component2() = font
-    }
+    private data class Page(val look: Look, val apps: Map<String, AppSettings>, val fonts: Map<String, LoadedFont>)
 
-    /** The page as wanted, or as it was until the wanted font is ready: changing the font later would move names. */
+    /** The page as wanted, or as it was until the wanted fonts are ready: changing a font later would move names. */
     @Composable
-    private fun page(look: Look, imported: List<ImportedFont>, hasNames: Boolean): Page? {
+    private fun page(wanted: Stored, hasNames: Boolean): Page? {
         val last = remember { arrayOfNulls<Page>(1) }
-        val id = look.base.drawn.font
-        val font = app.fonts.ready[id]?.takeIf { it.marked }
-        if (font == null) {
-            LaunchedEffect(id) { app.fonts.load(id, imported, onPage = true) }
+        val ids = remember(wanted.look.base, wanted.apps) {
+            setOf(wanted.look.base.drawn.font) + wanted.apps.values.mapNotNull { it.style.font }
+        }
+        val fonts = buildMap { ids.forEach { id -> app.fonts.ready[id]?.takeIf { it.marked }?.let { put(id, it) } } }
+        val missing = ids - fonts.keys
+        if (missing.isNotEmpty()) {
+            LaunchedEffect(missing) { missing.forEach { app.fonts.load(it, wanted.fonts, onPage = true) } }
         } else {
-            last[0] = Page(look, font)
-            if (id.startsWith(IMPORTED) && hasNames) LaunchedEffect(font) { watch(id) }
+            val now = Page(wanted.look, wanted.apps, fonts)
+            if (now != last[0]) last[0] = now // otherwise the names have nothing to redraw
+            if (hasNames) ids.filter { it.startsWith(IMPORTED) }.forEach { id -> key(id) { LaunchedEffect(fonts[id]) { watch(id) } } }
         }
         return last[0]
+    }
+
+    /** Scrolls a name that the panel would cover into the part of the page that stays visible. */
+    private fun bringUp(name: Layer.NameActions) {
+        val height = window.decorView.height
+        val moved = scroll.value - name.scrolled
+        if (name.bounds.top - moved > 0 && name.bounds.bottom - moved < height * 0.4f) return
+        lifecycleScope.launch { scroll.scrollTo((name.scrolled + name.bounds.top - height * 0.25f).toInt()) }
     }
 
     private suspend fun tellSkipped(imported: List<ImportedFont>) {
@@ -239,12 +268,19 @@ class HomeActivity : ComponentActivity() {
     }
 
     /** Text settings wait in the draft until they are applied; everything else is kept at once. */
-    private fun change(edit: (Look) -> Look) {
+    private fun change(target: String?, edit: (Look) -> Look) {
         if (layers.comparing) return // a number field that follows what is shown, not a choice
-        val saved = app.settings.state.value?.look ?: return
-        val now = saved.copy(base = layers.draft ?: saved.base)
+        val stored = app.settings.state.value ?: return
+        val saved = stored.look
+        target?.let { key ->
+            val old = stored.apps[key]?.style ?: Style()
+            val style = (layers.draftOf(key) ?: old).changed(saved.base) { edit(saved.copy(base = it)).base }
+            layers.setDraft(key, style.takeIf { it != old })
+            return
+        }
+        val now = saved.copy(base = layers.draftOf(null) ?: saved.base)
         val style = edit(now).base
-        if (style != now.base) layers.draft = style.takeIf { it.drawn != saved.base.drawn }
+        if (style != now.base) layers.setDraft(null, style.takeIf { it.drawn != saved.base.drawn })
         app.settings.edit { it.copy(look = edit(it.look).copy(base = it.look.base)) }
     }
 
@@ -260,6 +296,7 @@ class HomeActivity : ComponentActivity() {
     private val fontActions = object : FontActions {
         override fun pick(replaces: String?) {
             layers.replacing = replaces
+            layers.pickedFor = (layers.top as? Layer.Settings)?.app
             try {
                 pickFont.launch(arrayOf("*/*")) // few apps know the types of font files
             } catch (_: ActivityNotFoundException) {
@@ -273,7 +310,7 @@ class HomeActivity : ComponentActivity() {
             layers.accept()
             edit(id) { it.copy(fonts = it.fonts.added().first) }
             // The page shows it as a draft. One that takes the place of another is chosen where that was.
-            if (font.replaces == null) change { it.copy(base = it.base.copy(font = IMPORTED + id)) }
+            if (font.replaces == null) change(layers.target) { it.copy(base = it.base.copy(font = IMPORTED + id)) }
         }
 
         override fun rename(id: String, name: String) = app.settings.edit { now ->
@@ -281,12 +318,9 @@ class HomeActivity : ComponentActivity() {
         }
 
         override fun delete(id: String) {
-            layers.top = Layer.Settings(Section.TEXT, R.string.set_font)
+            (layers.top as? Layer.Settings)?.let { layers.top = it.copy(font = null) }
             edit(id) { it.withoutFont(id) }
-            val base = app.settings.state.value?.look?.base ?: return
-            layers.draft?.takeIf { it.font == IMPORTED + id }?.copy(font = "system:default")?.let { style ->
-                layers.draft = style.takeIf { it.drawn != base.drawn }
-            }
+            app.settings.state.value?.let { layers.dropFont(IMPORTED + id, it) }
         }
 
         override fun tryAgain(id: String) = edit(id) { it }

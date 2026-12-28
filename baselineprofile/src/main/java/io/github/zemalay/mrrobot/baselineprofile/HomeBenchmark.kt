@@ -49,6 +49,21 @@ class HomeBenchmark {
         }}}""",
     )
 
+    /** The page and four apps, each in a font of its own. All five are read, whether or not the apps are installed. */
+    @Test
+    fun coldStartFiveFonts() = coldStart(
+        """{"version": 2,
+            "look": {"base": {"font": "builtin:jetbrains-mono", "weight": 500, "letterSpacing": 0.03, "lineHeight": 1.35}},
+            "apps": {
+                "app|0|com.android.settings/com.android.settings.Settings": {"style": {"font": "builtin:inter", "weight": 537}},
+                "app|0|com.android.chrome/com.google.android.apps.chrome.Main": {"style": {"font": "builtin:outfit"}},
+                "app|0|com.android.vending/com.android.vending.AssetBrowserActivity": {"style": {"font": "builtin:oxanium"}},
+                "app|0|com.google.android.gm/com.google.android.gm.ConversationListActivityGmail": {
+                    "style": {"font": "builtin:fira-code", "weight": 600, "size": {"type": "fixed", "sp": 32}, "color": {"type": "accent"}}
+                }
+            }}""",
+    )
+
     private fun coldStart(settings: String) = rule.measureRepeated(
         packageName = targetAppId,
         metrics = listOf(StartupTimingMetric()),

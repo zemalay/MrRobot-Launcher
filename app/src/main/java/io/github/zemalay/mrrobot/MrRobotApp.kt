@@ -10,6 +10,7 @@ import io.github.zemalay.mrrobot.data.Settings
 import io.github.zemalay.mrrobot.data.UsageLog
 import io.github.zemalay.mrrobot.data.settingsFormat
 import io.github.zemalay.mrrobot.data.valid
+import io.github.zemalay.mrrobot.rules.over
 import io.github.zemalay.mrrobot.ui.Fonts
 import io.github.zemalay.mrrobot.ui.boldText
 import java.io.File
@@ -45,7 +46,8 @@ class MrRobotApp : Application() {
         // Early and in the background: the page waits for its font
         scope.launch {
             val now = settings.state.filterNotNull().first()
-            fonts.load(now.look.base, now.fonts, mayTidy = settings.intact)
+            val page = now.look.base
+            fonts.load(listOf(page) + now.apps.values.map { it.style.over(page) }, now.fonts, mayTidy = settings.intact)
         }
         apps = AppRepository(this, scope, BuildConfig.PAD_ENTRIES)
     }

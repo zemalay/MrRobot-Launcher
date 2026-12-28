@@ -11,13 +11,16 @@
     <string name="settings">settings</string>
     <string name="launcher_settings">launcher settings</string>
     <string name="app_info">app info</string>
+    <string name="app_appearance">appearance</string>
+    <string name="app_appearance_about">only for this app; what you do not change here is inherited from the text settings</string>
+    <string name="inherited">inherited</string>
     <string name="search">search</string>
     <string name="search_fonts">search fonts</string>
     <string name="search_nothing">nothing found</string>
     <string name="reset">reset</string>
     <string name="reset_what">reset %1$s</string>
     <string name="reset_everything">reset everything</string>
-    <string name="reset_everything_sure">tap again to reset everything</string>
+    <string name="reset_everything_sure">tap again to reset everything, also single apps; presets and fonts stay</string>
     <string name="section_text">text</string>
     <string name="unsaved">not applied yet</string>
     <string name="apply">apply</string>
@@ -65,6 +68,12 @@
     <string name="font_rights">only add fonts that you have the right to use</string>
     <string name="font_use">use it on the page</string>
     <string name="font_used">chosen for the page</string>
+    <string name="font_use_app">use it for %1$s</string>
+    <string name="font_used_app">chosen for %1$s</string>
+    <plurals name="font_used_apps">
+        <item quantity="one">%1$d app has it as its own font</item>
+        <item quantity="other">%1$d apps have it as their own font</item>
+    </plurals>
     <string name="font_name">name</string>
     <string name="font_family">family: %1$s</string>
     <string name="font_file">weight %1$s, added %2$s</string>
@@ -73,6 +82,7 @@
     <string name="font_delete">delete</string>
     <string name="font_delete_sure">tap again to delete this font</string>
     <string name="font_delete_preset">a preset of yours uses this font; tap again to delete it</string>
+    <string name="font_delete_apps">apps use this font; tap again to delete it and give them the page\'s font</string>
     <string name="font_delete_used">the page uses this font; tap again to delete it and show the phone\'s font</string>
     <string name="font_not_a_font">This is not a .ttf or .otf font</string>
     <string name="font_broken">This font file is damaged or incomplete</string>
@@ -145,6 +155,9 @@
     <string name="unit_sp">sp</string>
     <string name="unit_em">em</string>
     <string name="unit_dp">dp</string>
+    <string name="set_own_color">color</string>
+    <string name="set_own_color_value">own color</string>
+    <string name="color_own">own</string>
     <string name="color_hue">hue</string>
     <string name="color_opacity">opacity</string>
     <string name="color_shade">shade</string>

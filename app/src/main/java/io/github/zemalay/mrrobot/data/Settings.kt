@@ -17,7 +17,12 @@ import kotlinx.serialization.json.jsonPrimitive
 data class Settings(
     val look: Look = Look(), val fonts: List<ImportedFont> = emptyList(),
     val textPresets: List<TextPreset> = emptyList(), // the user's own; built-in ones are in the code
+    val apps: Map<String, AppSettings> = emptyMap(), // by EntryKey.encode(); stays when an app is removed
 )
+
+/** What one app has of its own. A gap in its [style] follows the page. */
+@Serializable
+data class AppSettings(val style: Style = Style())
 
 @Serializable
 data class TextPreset(val id: String, val name: String, val style: Style)
@@ -103,9 +108,11 @@ private fun textIntoBase(old: JsonObject): JsonObject {
 fun Settings.valid() = copy(
     look = look.copy(base = look.base.valid(fonts)),
     textPresets = textPresets.distinctBy { it.id }.map { it.copy(style = it.style.valid(fonts)) },
+    apps = apps.mapValues { (_, app) -> app.copy(style = app.style.valid(fonts, instead = null)) },
 )
 
-private fun Style.valid(fonts: List<ImportedFont>) = copy(
+/** [instead] takes the place of an imported font that is gone. */
+private fun Style.valid(fonts: List<ImportedFont>, instead: String? = "system:default") = copy(
     size = when (size) {
         is Size.Fixed -> Size.Fixed(size.sp.coerceIn(Limits.sp))
         null -> null
@@ -114,7 +121,7 @@ private fun Style.valid(fonts: List<ImportedFont>) = copy(
     shadow = shadow?.run {
         copy(blur = blur.coerceIn(Limits.blur), dx = dx.coerceIn(Limits.offset), dy = dy.coerceIn(Limits.offset))
     },
-    font = if (font?.startsWith("imported:") == true && fonts.none { "imported:${it.id}" == font }) "system:default" else font,
+    font = if (font?.startsWith("imported:") == true && fonts.none { "imported:${it.id}" == font }) instead else font,
     letterSpacing = letterSpacing?.coerceIn(Limits.letterSpacing),
     lineHeight = lineHeight?.let { if (it == 0f) it else it.coerceIn(Limits.lineHeight) },
 )

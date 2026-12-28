@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -81,11 +82,14 @@ fun FontDetails(font: ImportedFont, now: Situation, reading: Boolean, onChange: 
             ActionText(stringResource(R.string.font_try_again), Modifier.fillMaxWidth()) { onFont.tryAgain(font.id) }
         }
     }
-    val used = now.drawn.font == font.styleId
-    if (used) BasicText(stringResource(R.string.font_used), Modifier.padding(vertical = 8.dp), style = Ink.text)
-    else ActionText(stringResource(R.string.font_use), Modifier.fillMaxWidth()) {
+    val used = (if (now.app != null) now.app.style.font else now.drawn.font) == font.styleId
+    val app = now.app?.name
+    if (used) BasicText(if (app == null) stringResource(R.string.font_used) else stringResource(R.string.font_used_app, app), Modifier.padding(vertical = 8.dp), style = Ink.text)
+    else ActionText(if (app == null) stringResource(R.string.font_use) else stringResource(R.string.font_use_app, app), Modifier.fillMaxWidth()) {
         onChange { it.copy(base = it.base.copy(font = font.styleId)) }
     }
+    val apps = now.saved.apps.values.count { it.style.font == font.styleId }
+    if (apps > 0) BasicText(pluralStringResource(R.plurals.font_used_apps, apps, apps), Modifier.padding(vertical = 8.dp), style = Ink.small)
     NameField(font.name) { onFont.rename(font.id, it) }
     if (font.files.isEmpty()) BasicText(stringResource(R.string.font_unknown), style = Ink.small)
     if (font.family.isNotEmpty() && font.family != font.name) BasicText(stringResource(R.string.font_family, font.family), style = Ink.small)
@@ -97,7 +101,8 @@ fun FontDetails(font: ImportedFont, now: Situation, reading: Boolean, onChange: 
     ActionText(stringResource(if (reading) R.string.font_reading else R.string.font_replace), Modifier.fillMaxWidth(), enabled = !reading) { onFont.pick(font.id) }
     var asked by remember { mutableStateOf(false) }
     val question = when {
-        used || now.applied.base.drawn.font == font.styleId -> R.string.font_delete_used
+        (used && app == null) || now.saved.look.base.font == font.styleId -> R.string.font_delete_used
+        used || apps > 0 -> R.string.font_delete_apps
         now.presets.any { it.style.font == font.styleId } -> R.string.font_delete_preset
         else -> R.string.font_delete_sure
     }

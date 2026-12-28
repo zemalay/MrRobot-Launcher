@@ -58,29 +58,35 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.apps.Entry
+import io.github.zemalay.mrrobot.data.AppSettings
 import io.github.zemalay.mrrobot.data.Bars
 import io.github.zemalay.mrrobot.data.Colors
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.model.LetterCase
+import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.model.Tint
 import io.github.zemalay.mrrobot.rules.drawn
+import io.github.zemalay.mrrobot.rules.over
 import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
     entries: List<Entry>?,
     look: Look,
-    font: LoadedFont,
+    apps: Map<String, AppSettings>,
+    fonts: Map<String, LoadedFont>, // every one that the look and the apps use
     scroll: ScrollState,
     showSetHome: Boolean,
     covered: Boolean,
     samples: List<String>?,
+    samplesOf: String?, // the app whose style they show
     onOpen: (Entry, Rect) -> Unit,
     onLongPress: (Entry, Rect) -> Unit,
     onSetHome: () -> Unit,
@@ -88,8 +94,8 @@ fun HomeScreen(
     onEmptyTap: () -> Unit,
 ) {
     ReportDrawnWhen { entries != null }
-    val style = nameStyle(look, font)
-    val letterCase = look.base.drawn.letterCase
+    val page = NameLook(nameStyle(look, fonts.getValue(look.base.drawn.font)), look.base.drawn.letterCase)
+    val own = ownLooks(look, apps, fonts)
     val haptics = LocalHapticFeedback.current
     CompositionLocalProvider(LocalFontFamilyResolver provides exactWeights()) {
         Column(
@@ -113,14 +119,17 @@ fun HomeScreen(
                 .padding(horizontal = 16.dp),
         ) {
             if (showSetHome) {
-                Name(stringResource(R.string.set_home), style.copy(color = Color(look.colors.accent)), onClick = { onSetHome() })
+                Name(stringResource(R.string.set_home), page.style.copy(color = Color(look.colors.accent)), onClick = { onSetHome() })
             }
             val locale = LocalConfiguration.current.locales[0]
             FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                if (samples != null) samples.forEach { Name(letterCase.apply(it, locale), style, onClick = { onEmptyTap() }) }
+                val shown = own[samplesOf] ?: page
+                if (samples != null) samples.forEach { Name(shown.letterCase.apply(it, locale), shown.style, onClick = { onEmptyTap() }) }
                 else entries?.forEach { entry ->
                     key(entry.key) {
-                        EntryName(entry, letterCase, style, onOpen, onLongPress)
+                        val name = if (own.isEmpty()) page else own[remember { entry.key.encode() }] ?: page
+                        // Names of different sizes stand on one line
+                        EntryName(entry, name.letterCase, name.style, if (own.isEmpty()) Modifier else Modifier.alignByBaseline(), onOpen, onLongPress)
                     }
                 }
             }
@@ -145,32 +154,53 @@ private fun pageInsets(bars: Bars): WindowInsets {
 fun nameStyle(look: Look, font: LoadedFont): TextStyle {
     val density = LocalDensity.current
     val automatic = automaticWeight(LocalConfiguration.current)
-    return remember(look, font, density, automatic) {
-        val drawn = look.base.drawn
-        val weight = drawn.weight?.let(font.weights::nearest) ?: automatic
-        // Its own italic, unless that lacks the weight: then the upright one is slanted
-        val italic = font.italic?.takeIf { drawn.slanted && it.weights.nearest(weight) == font.weights.nearest(weight) }
-        TextStyle(
-            color = drawn.color.of(look.colors),
-            fontFamily = (italic ?: font).family(weight, thicken = drawn.weight == null),
-            fontWeight = FontWeight(weight),
-            fontSize = drawn.sp.sp,
-            letterSpacing = if (drawn.letterSpacing == 0f) TextUnit.Unspecified else drawn.letterSpacing.em,
-            lineHeight = if (drawn.lineHeight == 0f) TextUnit.Unspecified else drawn.lineHeight.em,
-            lineHeightStyle = if (drawn.lineHeight == 0f) null else evenly,
-            textGeometricTransform = if (drawn.slanted && italic == null) TextGeometricTransform(skewX = -0.2f) else null,
-            textDecoration = when {
-                drawn.underline && drawn.strike -> TextDecoration.Underline + TextDecoration.LineThrough
-                drawn.underline -> TextDecoration.Underline
-                drawn.strike -> TextDecoration.LineThrough
-                else -> null
-            },
-            fontFeatureSettings = if (font.ligatures && !drawn.ligatures) "'liga' 0, 'clig' 0, 'calt' 0" else null,
-            shadow = drawn.shadow.takeIf { it.on }?.run {
-                with(density) { Shadow(Color(color), Offset(dx.dp.toPx(), dy.dp.toPx()), blur.dp.toPx()) }
-            },
-        )
+    return remember(look, font, density, automatic) { nameStyle(look, font, density, automatic) }
+}
+
+private class NameLook(val style: TextStyle, val letterCase: LetterCase)
+
+/** How apps with a style of their own look. Those with the same one share it. */
+@Composable
+private fun ownLooks(look: Look, apps: Map<String, AppSettings>, fonts: Map<String, LoadedFont>): Map<String, NameLook> {
+    val density = LocalDensity.current
+    val automatic = automaticWeight(LocalConfiguration.current)
+    return remember(look, apps, fonts, density, automatic) {
+        val made = HashMap<Style, NameLook>()
+        apps.mapValues { (_, app) ->
+            made.getOrPut(app.style) {
+                val own = look.copy(base = app.style.over(look.base))
+                val drawn = own.base.drawn
+                NameLook(nameStyle(own, fonts.getValue(drawn.font), density, automatic), drawn.letterCase)
+            }
+        }
     }
+}
+
+private fun nameStyle(look: Look, font: LoadedFont, density: Density, automatic: Int): TextStyle {
+    val drawn = look.base.drawn
+    val weight = drawn.weight?.let(font.weights::nearest) ?: automatic
+    // Its own italic, unless that lacks the weight: then the upright one is slanted
+    val italic = font.italic?.takeIf { drawn.slanted && it.weights.nearest(weight) == font.weights.nearest(weight) }
+    return TextStyle(
+        color = Color(drawn.color.argb(look.colors)),
+        fontFamily = (italic ?: font).family(weight, thicken = drawn.weight == null),
+        fontWeight = FontWeight(weight),
+        fontSize = drawn.sp.sp,
+        letterSpacing = if (drawn.letterSpacing == 0f) TextUnit.Unspecified else drawn.letterSpacing.em,
+        lineHeight = if (drawn.lineHeight == 0f) TextUnit.Unspecified else drawn.lineHeight.em,
+        lineHeightStyle = if (drawn.lineHeight == 0f) null else evenly,
+        textGeometricTransform = if (drawn.slanted && italic == null) TextGeometricTransform(skewX = -0.2f) else null,
+        textDecoration = when {
+            drawn.underline && drawn.strike -> TextDecoration.Underline + TextDecoration.LineThrough
+            drawn.underline -> TextDecoration.Underline
+            drawn.strike -> TextDecoration.LineThrough
+            else -> null
+        },
+        fontFeatureSettings = if (font.ligatures && !drawn.ligatures) "'liga' 0, 'clig' 0, 'calt' 0" else null,
+        shadow = drawn.shadow.takeIf { it.on }?.run {
+            with(density) { Shadow(Color(color), Offset(dx.dp.toPx(), dy.dp.toPx()), blur.dp.toPx()) }
+        },
+    )
 }
 
 /** Extra line height goes above and below in equal parts, also on the first and last line. */
@@ -191,10 +221,10 @@ fun exactWeights(): FontFamily.Resolver {
     }
 }
 
-private fun Tint.of(colors: Colors) = when (this) {
-    Tint.Text -> Color(colors.text)
-    Tint.Accent -> Color(colors.accent)
-    is Tint.Custom -> Color(argb)
+fun Tint.argb(colors: Colors) = when (this) {
+    Tint.Text -> colors.text
+    Tint.Accent -> colors.accent
+    is Tint.Custom -> argb
 }
 
 @Composable
@@ -202,6 +232,7 @@ private fun EntryName(
     entry: Entry,
     letterCase: LetterCase,
     style: TextStyle,
+    modifier: Modifier,
     onOpen: (Entry, Rect) -> Unit,
     onLongPress: (Entry, Rect) -> Unit,
 ) {
@@ -215,7 +246,7 @@ private fun EntryName(
     Name(
         text = if (entry.mainProfile) name else "$name²",
         style = style,
-        modifier = if (entry.paused) Modifier.alpha(0.4f) else Modifier,
+        modifier = if (entry.paused) modifier.alpha(0.4f) else modifier,
         spoken = spoken,
         onClick = { onOpen(entry, it) },
         onLongClick = { onLongPress(entry, it) },

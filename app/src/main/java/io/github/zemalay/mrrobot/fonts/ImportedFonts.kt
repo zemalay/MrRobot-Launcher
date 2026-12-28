@@ -1,5 +1,6 @@
 package io.github.zemalay.mrrobot.fonts
 
+import io.github.zemalay.mrrobot.data.AppSettings
 import io.github.zemalay.mrrobot.data.ImportedFile
 import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.data.Settings
@@ -51,13 +52,14 @@ fun List<ImportedFont>.with(family: String, name: String, file: ImportedFile, re
 fun ImportedFile.sameCut(other: ImportedFile) =
     italic == other.italic && lightest == other.lightest && boldest == other.boldest
 
-/** The page and presets that used this font get the phone's. */
+/** The page and presets that used this font get the phone's, and single apps that of the page. */
 fun Settings.withoutFont(id: String): Settings {
     val font = fonts.find { it.id == id } ?: return this
-    fun Style.without() = if (this.font == font.styleId) copy(font = "system:default") else this
+    fun Style.without(instead: String? = "system:default") = if (this.font == font.styleId) copy(font = instead) else this
     return copy(
         look = look.copy(base = look.base.without()),
         fonts = fonts - font,
         textPresets = textPresets.map { it.copy(style = it.style.without()) },
+        apps = apps.mapValues { (_, app) -> app.copy(style = app.style.without(instead = null)) }.filterValues { it != AppSettings() },
     )
 }

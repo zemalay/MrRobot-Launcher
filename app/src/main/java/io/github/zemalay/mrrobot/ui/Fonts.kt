@@ -148,12 +148,13 @@ class Fonts(private val context: Context) {
     private val guard by lazy { FontGuard(File(context.noBackupFilesDir, "font-guard"), ::crashedSince) } // reads files
     private val onTrial = mutableSetOf<String>() // used only while loading is locked
 
-    /** Loads what a page in this [style] needs, down to the weight, so that drawing it has nothing left to read. */
-    suspend fun load(style: Style, imported: List<ImportedFont>, mayTidy: Boolean) {
+    /** Loads what a page with these [styles] needs, down to the weight, so that drawing it has nothing left to read. */
+    suspend fun load(styles: List<Style>, imported: List<ImportedFont>, mayTidy: Boolean) {
         newlySkipped() // how the last run ended can only be told now
         if (mayTidy) withContext(Dispatchers.IO) { tidy(imported) }
-        val drawn = style.drawn
-        load(drawn.font, imported, onPage = true, drawn.weight ?: automaticWeight(context.resources.configuration))
+        val automatic = automaticWeight(context.resources.configuration)
+        styles.map { it.drawn.run { font to (weight ?: automatic) } }.distinct()
+            .forEach { (font, weight) -> load(font, imported, onPage = true, weight) }
     }
 
     /**
@@ -163,7 +164,9 @@ class Fonts(private val context: Context) {
     suspend fun load(id: String, imported: List<ImportedFont>, onPage: Boolean = false, weight: Int? = null): Unit =
         withContext(Dispatchers.IO) {
             loading.withLock {
-                val font = ready[id] ?: read(id, imported, onPage, weight).also { ready[id] = it }
+                val old = ready[id]
+                val font = old ?: read(id, imported, onPage, weight).also { ready[id] = it }
+                if (old != null && weight != null) prepare(id, old, weight)
                 if (!onPage || font.marked) return@withLock
                 id.removePrefix(IMPORTED).let {
                     guard.begin(it)
@@ -187,6 +190,20 @@ class Fonts(private val context: Context) {
             null
         }
         return font ?: standIn(R.string.font_missing)
+    }
+
+    /** Another weight of a font that is in use. Its file may be damaged although the first one is not. */
+    private fun prepare(id: String, font: LoadedFont, weight: Int) {
+        val error = try {
+            font.family(weight)
+            return
+        } catch (e: IOException) {
+            e
+        } catch (e: RuntimeException) {
+            e
+        }
+        Log.e("MrRobot", "Cannot use $id at $weight", error)
+        ready[id] = standIn(R.string.font_missing)
     }
 
     private fun standIn(@StringRes problem: Int) =
