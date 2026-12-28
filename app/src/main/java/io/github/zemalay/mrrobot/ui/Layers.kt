@@ -8,7 +8,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.apps.Entry
+import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.Settings
+import io.github.zemalay.mrrobot.model.PageLayout
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.rules.drawn
 import io.github.zemalay.mrrobot.rules.styled
@@ -18,8 +20,8 @@ import kotlinx.coroutines.Job
 /** What lies over the page. */
 sealed interface Layer {
     data object None : Layer
-    /** [bounds] of the name on screen, while the page was scrolled by [scrolled]. */
-    data class NameActions(val entry: Entry, val bounds: Rect, val scrolled: Int) : Layer
+    /** [bounds] of the name on screen, while the page was scrolled by [scrolled] and the name was [top] below its start. */
+    data class NameActions(val entry: Entry, val bounds: Rect, val scrolled: Int, val top: Int) : Layer
 
     /**
      * [section] null is the first screen; [open] is the title of the setting that is open, such as a color.
@@ -32,6 +34,9 @@ sealed interface Layer {
     ) : Layer
 }
 
+/** Text settings, and for the page also its [layout], as they would be after applying. */
+data class Draft(val style: Style, val layout: PageLayout? = null)
+
 /** Outlives rotation, which recreates the activity. */
 class Layers : ViewModel() {
     var top by mutableStateOf<Layer>(Layer.None)
@@ -40,27 +45,27 @@ class Layers : ViewModel() {
     /** The key of the app whose text settings are open. Null when they are those of the page. */
     val target get() = (top as? Layer.Settings)?.app?.entry?.key?.encode()
 
-    /** Text settings tried out but not applied. Shown only under the settings, never stored. Each [target] has its own. */
-    var draft: Style?
+    /** Settings tried out but not applied. Shown only under the settings, never stored. Each [target] has its own. */
+    var draft: Draft?
         get() = draftOf(target)
         set(value) = setDraft(target, value)
 
     fun draftOf(target: String?) = drafts[target ?: PAGE]
 
-    fun setDraft(target: String?, value: Style?) {
+    fun setDraft(target: String?, value: Draft?) {
         if (value != null) {
             drafts[target ?: PAGE] = value
             return
         }
         drafts.remove(target ?: PAGE)
         comparing = false
-        if ((top as? Layer.Settings)?.section != Section.TEXT) { // the row that switches these off goes away
+        if ((top as? Layer.Settings)?.section?.drafted != true) { // the row that switches these off goes away
             folded = false
             characters = false
         }
     }
-    private val drafts = mutableStateMapOf<String, Style>()
-    var comparing by mutableStateOf(false) // shows the saved text settings for a moment
+    private val drafts = mutableStateMapOf<String, Draft>()
+    var comparing by mutableStateOf(false) // shows the saved settings for a moment
     var folded by mutableStateOf(false) // only the panel's last row is left
     var characters by mutableStateOf(false) // letters and signs in place of the names
 
@@ -93,8 +98,8 @@ class Layers : ViewModel() {
     override fun onCleared() = discard()
 
     fun shown(saved: Settings): Settings {
-        val style = draft?.takeIf { top is Layer.Settings && !comparing } ?: return saved
-        return target?.let { saved.styled(it, style) } ?: saved.copy(look = saved.look.copy(base = style))
+        val draft = draft?.takeIf { top is Layer.Settings && !comparing } ?: return saved
+        return saved.with(target, draft)
     }
 
     fun dropDrafts() {
@@ -103,9 +108,9 @@ class Layers : ViewModel() {
     }
 
     /** Drafts must not bring back an imported font that is gone. [saved] no longer has it either. */
-    fun dropFont(styleId: String, saved: Settings) = drafts.filterValues { it.font == styleId }.forEach { (key, style) ->
-        val new = style.copy(font = if (key == PAGE) "system:default" else null)
-        val same = if (key == PAGE) new.drawn == saved.look.base.drawn else new == (saved.apps[key]?.style ?: Style())
+    fun dropFont(styleId: String, saved: Settings) = drafts.filterValues { it.style.font == styleId }.forEach { (key, draft) ->
+        val new = draft.copy(style = draft.style.copy(font = if (key == PAGE) "system:default" else null))
+        val same = if (key == PAGE) new.sameAs(saved.look) else new.style == (saved.apps[key]?.style ?: Style())
         if (same) drafts.remove(key) else drafts[key] = new
     }
 
@@ -141,5 +146,13 @@ class Layers : ViewModel() {
         characters = false
     }
 }
+
+/** [target] is the app the [draft] is for, or null for the page. */
+fun Settings.with(target: String?, draft: Draft): Settings =
+    if (target != null) styled(target, draft.style)
+    else copy(look = look.copy(base = draft.style, layout = draft.layout ?: look.layout))
+
+/** Whether applying it to the page would change nothing to see. */
+fun Draft.sameAs(look: Look) = style.drawn == look.base.drawn && (layout ?: look.layout) == look.layout
 
 private const val PAGE = "" // no app has this key

@@ -37,6 +37,32 @@
     <string name="less_of">less %1$s</string>
     <string name="more_of">more %1$s</string>
     <string name="section_colors">colors</string>
+    <string name="section_layout">layout</string>
+    <string name="set_columns">columns</string>
+    <string name="columns_flowing">flowing</string>
+    <plurals name="columns">
+        <item quantity="one">%d column</item>
+        <item quantity="other">%d columns</item>
+    </plurals>
+    <string name="set_columns_dynamic">large names of dynamic size soon need two lines in columns; a lower largest size helps</string>
+    <plurals name="names_on_two_lines">
+        <item quantity="one">%d name needs two lines</item>
+        <item quantity="other">%d names need two lines</item>
+    </plurals>
+    <string name="set_align">alignment</string>
+    <string name="align_left">left</string>
+    <string name="align_center">center</string>
+    <string name="align_right">right</string>
+    <string name="align_spread">spread</string>
+    <string name="set_gap">space between names</string>
+    <string name="set_row_height">row height</string>
+    <string name="set_row_height_about">larger names make their own row higher</string>
+    <string name="set_row_height_low">low rows are harder to tap</string>
+    <string name="set_left">left edge</string>
+    <string name="set_right">right edge</string>
+    <string name="set_top">top edge</string>
+    <string name="set_top_about">starts the names lower, within reach of your thumb</string>
+    <string name="set_bottom">bottom edge</string>
     <string name="section_bars">system bars</string>
     <string name="set_preset">preset</string>
     <string name="set_preset_about">sets all text settings at once; colors stay</string>

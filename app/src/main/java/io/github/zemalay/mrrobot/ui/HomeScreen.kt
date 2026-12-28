@@ -9,13 +9,11 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.captionBar
@@ -28,8 +26,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -38,8 +40,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -55,13 +61,16 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.apps.Entry
@@ -69,12 +78,20 @@ import io.github.zemalay.mrrobot.data.AppSettings
 import io.github.zemalay.mrrobot.data.Bars
 import io.github.zemalay.mrrobot.data.Colors
 import io.github.zemalay.mrrobot.data.Look
+import io.github.zemalay.mrrobot.model.Align
 import io.github.zemalay.mrrobot.model.LetterCase
+import io.github.zemalay.mrrobot.model.PageLayout
 import io.github.zemalay.mrrobot.model.Size
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.model.Tint
+import io.github.zemalay.mrrobot.rules.KeptPlace
+import io.github.zemalay.mrrobot.rules.NameBox
+import io.github.zemalay.mrrobot.rules.Placed
+import io.github.zemalay.mrrobot.rules.columnWidth
 import io.github.zemalay.mrrobot.rules.drawn
+import io.github.zemalay.mrrobot.rules.edges
 import io.github.zemalay.mrrobot.rules.over
+import io.github.zemalay.mrrobot.rules.placeNames
 import kotlin.math.roundToInt
 
 @Composable
@@ -84,6 +101,7 @@ fun HomeScreen(
     apps: Map<String, AppSettings>,
     fonts: Map<String, LoadedFont>, // every one that the look and the apps use
     sizes: Map<String, Float>, // of the apps that grow with use, in sp
+    names: NamesState,
     scroll: ScrollState,
     showSetHome: Boolean,
     covered: Boolean,
@@ -115,29 +133,109 @@ fun HomeScreen(
                         onTap = { onEmptyTap() },
                     )
                 }
+                .layout { content, room ->
+                    val placed = content.measure(room)
+                    names.settle(scroll)
+                    layout(placed.width, placed.height) { placed.place(0, 0) }
+                }
                 .verticalScroll(scroll)
                 // Inside the scroll: names pass under the system bars but start and end clear of them
                 .windowInsetsPadding(pageInsets(look.bars))
-                .padding(horizontal = 16.dp),
+                .padding(top = look.layout.top.dp, bottom = look.layout.bottom.dp)
+                .sideEdges(look.layout.left, look.layout.right),
         ) {
+            val layout = look.layout
+            val cell = Cell(layout.rowHeight, layout.align, inColumn = layout.columns > 0)
             if (showSetHome) {
-                Name(stringResource(R.string.set_home), page.style.copy(color = Color(look.colors.accent)), onClick = { onSetHome() })
+                Name(
+                    stringResource(R.string.set_home), page.style.copy(color = Color(look.colors.accent)), cell,
+                    Modifier.align(layout.align.horizontal), onClick = { onSetHome() },
+                )
             }
             val locale = LocalConfiguration.current.locales[0]
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Names(layout, oneLine = own.isNotEmpty() || layout.columns > 0, names, scroll) {
                 val shown = own[samplesOf] ?: page
-                if (samples != null) samples.forEach { Name(shown.letterCase.apply(it, locale), shown.style, onClick = { onEmptyTap() }) }
+                if (samples != null) samples.forEach { Name(shown.letterCase.apply(it, locale), shown.style, cell, onClick = { onEmptyTap() }) }
                 else entries?.forEach { entry ->
                     key(entry.key) {
                         val name = if (own.isEmpty()) page else own[remember { entry.key.encode() }] ?: page
-                        // Names of different sizes stand on one line
-                        EntryName(entry, name.letterCase, name.style, if (own.isEmpty()) Modifier else Modifier.alignByBaseline(), onOpen, onLongPress)
+                        EntryName(entry, name.letterCase, name.style, cell, onOpen, onLongPress)
                     }
                 }
             }
         }
     }
 }
+
+/** What the page knows about its names once they are placed. */
+class NamesState {
+    var broken by mutableIntStateOf(0) // names that take two lines
+        private set
+    private var layout: PageLayout? = null
+    private var tops = IntArray(0) // below the room for camera and bars
+    private var height = 0
+    private val kept = KeptPlace()
+    private var goal: Int? = null // out of reach until the page has its new length
+
+    /** Where the name at [index] starts on the page. */
+    fun top(index: Int) = tops.getOrNull(index)
+
+    internal fun place(layout: PageLayout, placed: Placed, top: Int, bottom: Int, broken: Int, scroll: ScrollState) {
+        val before = tops
+        val length = height
+        tops = IntArray(placed.y.size) { placed.y[it] + top }
+        height = top + placed.height + bottom
+        this.broken = broken
+        // While measuring, reading the position must not mean measuring again on every scroll
+        if (this.layout != null && this.layout != layout) Snapshot.withoutReadObservation {
+            val to = kept.after(before, tops, scroll.value)
+            if (to != null) scroll.dispatchRawDelta((to - scroll.value).toFloat())
+            kept.scrolledTo(scroll.value)
+            goal = to.takeIf { height != length }
+        }
+        this.layout = layout
+    }
+
+    /** Runs once the page knows its new length, before it is drawn. */
+    internal fun settle(scroll: ScrollState) = Snapshot.withoutReadObservation {
+        goal?.let {
+            scroll.dispatchRawDelta((it - scroll.value).toFloat())
+            kept.scrolledTo(scroll.value)
+        }
+        goal = null
+    }
+}
+
+/** With [oneLine], names of a row stand on one line whatever their sizes. */
+@Composable
+private fun Names(layout: PageLayout, oneLine: Boolean, state: NamesState, scroll: ScrollState, content: @Composable () -> Unit) =
+    Layout(content) { measurables, room ->
+        val gap = layout.gap.dp.roundToPx()
+        val each = Constraints(maxWidth = columnWidth(room.maxWidth, layout.columns, gap))
+        val names = measurables.map { it.measure(each) }
+        val placed = placeNames(
+            names.map { NameBox(it.width, it.height, if (oneLine) it[FirstBaseline] else 0) }, room.maxWidth, layout.columns, layout.align, gap,
+        )
+        val broken = names.count { it[FirstBaseline] != it[LastBaseline] }
+        state.place(layout, placed, layout.top.dp.roundToPx(), layout.bottom.dp.roundToPx(), broken, scroll)
+        layout(room.maxWidth, placed.height) { names.forEachIndexed { i, name -> name.placeRelative(placed.x[i], placed.y[i]) } }
+    }
+
+private fun Modifier.sideEdges(left: Float, right: Float) = layout { content, room ->
+    val (start, end) = edges(room.maxWidth, left.dp.roundToPx(), right.dp.roundToPx())
+    val placed = content.measure(room.offset(-start - end))
+    layout(placed.width + start + end, placed.height) { placed.placeRelative(start, 0) }
+}
+
+/** What one name needs to know of the layout. A change of the rest does not touch it. */
+private data class Cell(val height: Float, val align: Align, val inColumn: Boolean)
+
+private val Align.horizontal
+    get() = when (this) {
+        Align.START, Align.SPREAD -> Alignment.Start
+        Align.CENTER -> Alignment.CenterHorizontally
+        Align.END -> Alignment.End
+    }
 
 /**
  * Room for the bars the user kept, whether or not they are on screen right now: following their actual
@@ -238,7 +336,7 @@ private fun EntryName(
     entry: Entry,
     letterCase: LetterCase,
     style: TextStyle,
-    modifier: Modifier,
+    cell: Cell,
     onOpen: (Entry, Rect) -> Unit,
     onLongPress: (Entry, Rect) -> Unit,
 ) {
@@ -252,7 +350,8 @@ private fun EntryName(
     Name(
         text = if (entry.mainProfile) name else "$name²",
         style = style,
-        modifier = if (entry.paused) modifier.alpha(0.4f) else modifier,
+        cell = cell,
+        modifier = if (entry.paused) Modifier.alpha(0.4f) else Modifier,
         spoken = spoken,
         onClick = { onOpen(entry, it) },
         onLongClick = { onLongPress(entry, it) },
@@ -263,6 +362,7 @@ private fun EntryName(
 private fun Name(
     text: String,
     style: TextStyle,
+    cell: Cell,
     modifier: Modifier = Modifier,
     spoken: String? = null,
     onClick: (Rect) -> Unit,
@@ -277,10 +377,20 @@ private fun Name(
                 onLongClick = onLongClick?.let { { it(place.bounds()) } },
             )
             .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
-            .heightIn(min = 48.dp),
-        contentAlignment = Alignment.CenterStart,
+            // In columns there is room to make a very short name easier to hit
+            .sizeIn(minWidth = if (cell.inColumn) 48.dp else 0.dp, minHeight = cell.height.dp),
+        contentAlignment = when (cell.align) {
+            Align.START, Align.SPREAD -> Alignment.CenterStart
+            Align.CENTER -> Alignment.Center
+            Align.END -> Alignment.CenterEnd
+        },
     ) {
-        BasicText(text, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val lines = when (cell.align) { // of a name that needs two
+            Align.START, Align.SPREAD -> style
+            Align.CENTER -> style.copy(textAlign = TextAlign.Center)
+            Align.END -> style.copy(textAlign = TextAlign.End)
+        }
+        BasicText(text, style = lines, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

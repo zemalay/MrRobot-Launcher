@@ -1,6 +1,8 @@
 package io.github.zemalay.mrrobot.data
 
+import io.github.zemalay.mrrobot.model.Align
 import io.github.zemalay.mrrobot.model.LetterCase
+import io.github.zemalay.mrrobot.model.PageLayout
 import io.github.zemalay.mrrobot.model.Shadow
 import io.github.zemalay.mrrobot.model.Size
 import io.github.zemalay.mrrobot.model.Style
@@ -42,6 +44,20 @@ class JsonFormatTest {
     fun `unknown fields and unknown choices are ignored`() {
         val newer = """{"version":9,"new":1,"look":{"base":{"letterCase":"WAVY","new":1,"weight":300}}}"""
         assertEquals(Settings(Look(base = Style(weight = 300))), format.read(newer))
+    }
+
+    @Test
+    fun `a page from before layouts keeps its places`() {
+        val old = """{"version":2,"look":{"base":{"weight":300}}}"""
+        assertEquals(PageLayout(0, Align.START, 20f, 48f, 16f, 16f, 0f, 0f), format.read(old)!!.look.layout)
+    }
+
+    @Test
+    fun `a layout is kept, and corrected where it is out of range`() {
+        val mine = Settings(Look(layout = PageLayout(3, Align.END, 8f, 36f, 49f, 0f, 200f, 40f)))
+        assertEquals(mine, format.read(format.write(mine)))
+        val odd = """{"version":2,"look":{"layout":{"columns":9,"align":"DIAGONAL","gap":-5,"rowHeight":1,"left":999,"right":-1,"top":9999,"bottom":-1}}}"""
+        assertEquals(PageLayout(4, Align.START, 0f, 24f, 200f, 0f, 600f, 0f), format.read(odd)!!.look.layout)
     }
 
     @Test

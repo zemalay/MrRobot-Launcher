@@ -2,6 +2,7 @@ package io.github.zemalay.mrrobot.data
 
 import io.github.zemalay.mrrobot.model.HexColor
 import io.github.zemalay.mrrobot.model.LetterCase
+import io.github.zemalay.mrrobot.model.PageLayout
 import io.github.zemalay.mrrobot.model.Shadow
 import io.github.zemalay.mrrobot.model.Size
 import io.github.zemalay.mrrobot.model.Style
@@ -38,6 +39,7 @@ data class Look(
         letterSpacing = 0.03f, letterCase = LetterCase.ORIGINAL, lineHeight = 1.35f,
         slanted = false, underline = false, strike = false, ligatures = false,
     ),
+    val layout: PageLayout = PageLayout(), // its defaults are what every version before 0.8.0 showed
 ) {
     companion object {
         /** What versions before 0.3.0 showed until something was changed. */
@@ -78,6 +80,11 @@ object Limits {
     val lineHeight = 1f..2.5f
     val blur = 0f..24f
     val offset = -12f..12f
+    val columns = 0..4
+    val gap = 0f..96f
+    val rowHeight = 24f..160f
+    val sides = 0f..200f
+    val ends = 0f..600f
     const val NAME = 60 // letters, for fonts and presets
 }
 
@@ -107,9 +114,15 @@ private fun textIntoBase(old: JsonObject): JsonObject {
 }
 
 fun Settings.valid() = copy(
-    look = look.copy(base = look.base.valid(fonts)),
+    look = look.copy(base = look.base.valid(fonts), layout = look.layout.valid()),
     textPresets = textPresets.distinctBy { it.id }.map { it.copy(style = it.style.valid(fonts)) },
     apps = apps.mapValues { (_, app) -> app.copy(style = app.style.run { valid(fonts, instead = null).copy(size = size.valid(forApp = true)) }) },
+)
+
+private fun PageLayout.valid() = copy(
+    columns = columns.coerceIn(Limits.columns), gap = gap.coerceIn(Limits.gap), rowHeight = rowHeight.coerceIn(Limits.rowHeight),
+    left = left.coerceIn(Limits.sides), right = right.coerceIn(Limits.sides),
+    top = top.coerceIn(Limits.ends), bottom = bottom.coerceIn(Limits.ends),
 )
 
 /** [instead] takes the place of an imported font that is gone. */

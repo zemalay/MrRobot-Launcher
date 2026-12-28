@@ -81,6 +81,7 @@ class HomeActivity : ComponentActivity() {
     private val apps by lazy { app.apps }
     private val layers by viewModels<Layers>()
     private val scroll = ScrollState(0)
+    private val names = NamesState()
     private var isHome by mutableStateOf(true)
     private val askForHome = registerForActivityResult(StartActivityForResult()) { isHome = checkIsHome() }
 
@@ -113,13 +114,14 @@ class HomeActivity : ComponentActivity() {
                 apps = page.apps,
                 fonts = page.fonts,
                 sizes = sizes.orEmpty(),
+                names = names,
                 scroll = scroll,
                 showSetHome = !isHome,
                 covered = layers.top != Layer.None,
                 samples = if (layers.characters) characters else null,
                 samplesOf = layers.target,
                 onOpen = { entry, bounds -> if (layers.top == Layer.None) open(entry, bounds) else layers.close() },
-                onLongPress = { entry, bounds -> layers.open(Layer.NameActions(entry, bounds, scroll.value)) },
+                onLongPress = { entry, bounds -> layers.open(Layer.NameActions(entry, bounds, scroll.value, topOf(entry))) },
                 onSetHome = { if (layers.top == Layer.None) requestHome() else layers.close() },
                 onEmpty = { layers.open(Layer.Settings()) },
                 onEmptyTap = { layers.close() },
@@ -153,13 +155,14 @@ class HomeActivity : ComponentActivity() {
                             seen, saved, newLook(phone), own, automaticWeight(phone),
                             app.fonts.ready[seen.base.drawn.font] ?: page.fonts.getValue(look.base.drawn.font), app.fonts, density,
                             used = used.orEmpty(), sp = own?.let { sizes?.get(it.key) } ?: seen.base.drawn.sp,
+                            twoLines = if (layers.characters) 0 else names.broken, // not of the letters shown instead
                             samples = remember(entries) { entries.orEmpty().map { it.name }.distinct().take(3) },
                         ),
                         onChange = { change(target, it) }, // a field that is left as the panel closes still means this one
                         onApply = {
-                            layers.draft?.let { style ->
-                                if (style.size is Size.ByUsage) app.settings.edit { it.copy(sizeOffered = true) }
-                                app.settings.edit { if (target != null) it.styled(target, style) else it.copy(look = it.look.copy(base = style)) }
+                            layers.draft?.let { draft ->
+                                if (draft.style.size is Size.ByUsage) app.settings.edit { it.copy(sizeOffered = true) }
+                                app.settings.edit { it.with(target, draft) }
                             }
                             layers.draft = null
                         },
@@ -207,10 +210,13 @@ class HomeActivity : ComponentActivity() {
     /** Scrolls a name that the panel would cover into the part of the page that stays visible. */
     private fun bringUp(name: Layer.NameActions) {
         val height = window.decorView.height
-        val moved = scroll.value - name.scrolled
+        val lower = topOf(name.entry) - name.top // by a draft of the layout that is no longer shown
+        val moved = scroll.value - name.scrolled - lower
         if (name.bounds.top - moved > 0 && name.bounds.bottom - moved < height * 0.4f) return
-        lifecycleScope.launch { scroll.scrollTo((name.scrolled + name.bounds.top - height * 0.25f).toInt()) }
+        lifecycleScope.launch { scroll.scrollTo((name.scrolled + lower + name.bounds.top - height * 0.25f).toInt()) }
     }
+
+    private fun topOf(entry: Entry) = names.top(apps.entries.value.orEmpty().indexOfFirst { it.key == entry.key }) ?: 0
 
     private suspend fun tellSkipped(imported: List<ImportedFont>) {
         if (toldSkipped) return
@@ -285,21 +291,21 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /** Text settings wait in the draft until they are applied; everything else is kept at once. */
+    /** Text and layout wait in the draft until they are applied; everything else is kept at once. */
     private fun change(target: String?, edit: (Look) -> Look) {
         if (layers.comparing) return // a number field that follows what is shown, not a choice
         val stored = app.settings.state.value ?: return
         val saved = stored.look
         target?.let { key ->
             val old = stored.apps[key]?.style ?: Style()
-            val style = (layers.draftOf(key) ?: old).changed(saved.base) { edit(saved.copy(base = it)).base }
-            layers.setDraft(key, style.takeIf { it != old })
+            val style = (layers.draftOf(key)?.style ?: old).changed(saved.base) { edit(saved.copy(base = it)).base }
+            layers.setDraft(key, Draft(style).takeIf { style != old })
             return
         }
-        val now = saved.copy(base = layers.draftOf(null) ?: saved.base)
-        val style = edit(now).base
-        if (style != now.base) layers.setDraft(null, style.takeIf { it.drawn != saved.base.drawn })
-        app.settings.edit { it.copy(look = edit(it.look).copy(base = it.look.base)) }
+        val draft = layers.draftOf(null) ?: Draft(saved.base, saved.layout)
+        val new = edit(saved.copy(base = draft.style, layout = draft.layout ?: saved.layout)).let { Draft(it.base, it.layout) }
+        if (new != draft) layers.setDraft(null, new.takeIf { !it.sameAs(saved) })
+        app.settings.edit { it.copy(look = edit(it.look).copy(base = it.look.base, layout = it.look.layout)) }
     }
 
     /** [target] is the app whose settings are open. */

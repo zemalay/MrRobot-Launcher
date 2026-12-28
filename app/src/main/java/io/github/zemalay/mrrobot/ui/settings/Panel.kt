@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
@@ -71,6 +72,7 @@ import androidx.core.graphics.ColorUtils
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.data.Bars
 import io.github.zemalay.mrrobot.data.Look
+import io.github.zemalay.mrrobot.model.Align
 import io.github.zemalay.mrrobot.rules.builtInPresets
 import io.github.zemalay.mrrobot.ui.Layer
 import io.github.zemalay.mrrobot.ui.Layers
@@ -163,7 +165,7 @@ fun SettingsPanel(
     val unsaved = layers.draft != null
     Panel(name) {
         val candidate = layers.candidate
-        val bar = candidate == null && (layer.section == Section.TEXT || unsaved)
+        val bar = candidate == null && (layer.section?.drafted == true || unsaved)
         if (candidate != null) {
             Title(name)
             Scrolling(candidate) { NewFont(candidate, now, onAdd = { onFont.add(candidate) }, onCancel = layers::discard) }
@@ -338,6 +340,10 @@ private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
     val summary = when (section) {
         Section.TEXT -> "${fontName(now.drawn.font, now.imported)}, ${sizeText(now.drawn)}"
         Section.COLORS -> now.look.colors.run { "${hexOf(text)}, ${hexOf(accent)}, ${hexOf(background)}" }
+        Section.LAYOUT -> now.look.layout.run {
+            val how = if (columns == 0) stringResource(R.string.columns_flowing) else pluralStringResource(R.plurals.columns, columns, columns)
+            "$how, ${stringResource(alignNames.getValue(if (columns > 0 && align == Align.SPREAD) Align.START else align))}"
+        }
         Section.BARS -> stringResource(
             when (now.look.bars) {
                 Bars(hideStatus = false, hideNavigation = false) -> R.string.bars_shown
@@ -433,6 +439,7 @@ private fun SettingRow(
         }
         setting.about?.let { BasicText(stringResource(it), style = Ink.small) }
         setting.note(now)?.let { BasicText(stringResource(it), style = Ink.small) }
+        setting.count?.let { (text, number) -> number(now).takeIf { it > 0 }?.let { BasicText(pluralStringResource(text, it, it), style = Ink.small) } }
         val color = when (setting.title) {
             R.string.set_text_color -> now.look.colors.text
             R.string.set_own_color -> now.drawn.color.argb(now.look.colors)

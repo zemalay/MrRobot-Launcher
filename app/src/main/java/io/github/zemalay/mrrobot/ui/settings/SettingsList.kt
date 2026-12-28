@@ -10,8 +10,10 @@ import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.Settings
 import io.github.zemalay.mrrobot.fonts.Weights
 import io.github.zemalay.mrrobot.fonts.builtInFonts
+import io.github.zemalay.mrrobot.model.Align
 import io.github.zemalay.mrrobot.model.Growth
 import io.github.zemalay.mrrobot.model.LetterCase
+import io.github.zemalay.mrrobot.model.PageLayout
 import io.github.zemalay.mrrobot.model.Shadow
 import io.github.zemalay.mrrobot.model.Size
 import io.github.zemalay.mrrobot.model.Style
@@ -25,8 +27,10 @@ import io.github.zemalay.mrrobot.ui.LoadedFont
 import io.github.zemalay.mrrobot.ui.argb
 import kotlin.math.roundToInt
 
-enum class Section(@StringRes val title: Int) {
-    TEXT(R.string.section_text), COLORS(R.string.section_colors), BARS(R.string.section_bars)
+/** With [drafted], changes are tried out first and then applied. */
+enum class Section(@StringRes val title: Int, val drafted: Boolean = false) {
+    TEXT(R.string.section_text, drafted = true), COLORS(R.string.section_colors),
+    LAYOUT(R.string.section_layout, drafted = true), BARS(R.string.section_bars)
 }
 
 /** A value of a [Style] that an app can have of its own. Several settings can belong to one part. */
@@ -52,6 +56,7 @@ class Situation(
     val font: LoadedFont, val fonts: Fonts, val density: Density, val samples: List<String>,
     val used: List<String>, // keys, most used first
     val sp: Float, // the size of the app's name, or of the names that do not grow
+    val twoLines: Int, // names on the page that need them
 ) {
     val imported get() = saved.fonts
     val presets get() = saved.textPresets
@@ -100,6 +105,7 @@ class Setting(
     @StringRes val about: Int? = null,
     val more: Boolean = false, // folded away until asked for
     val note: (Situation) -> Int? = { null }, // said only when it applies
+    val count: Pair<Int, (Situation) -> Int>? = null, // a plural and its number, said when that is not 0
     private val forApp: Boolean? = null, // null: for the page and for single apps
     private val shown: (Situation) -> Boolean = { true },
 ) {
@@ -226,7 +232,7 @@ val allSettings: List<Setting> = listOf(
         Control.Slider(base(LINE, { lineHeight }) { copy(lineHeight = it) }, 0.05f, R.string.unit_times) { Limits.lineHeight },
         more = true,
         // Rows are at least this high so that they can be tapped
-        note = { now -> R.string.set_line_note.takeIf { with(now.density) { ((if (now.app == null) now.drawn.byUsage?.max else null) ?: now.sp).times(now.drawn.lineHeight).sp.toDp() <= 48.dp } } },
+        note = { now -> R.string.set_line_note.takeIf { with(now.density) { ((if (now.app == null) now.drawn.byUsage?.max else null) ?: now.sp).times(now.drawn.lineHeight).sp.toDp() <= now.look.layout.rowHeight.dp } } },
         shown = { it.drawn.lineHeight != 0f },
     ),
     Setting(Section.TEXT, R.string.set_slanted, Control.Toggle(base(SLANTED, { slanted }) { copy(slanted = it) }), more = true),
@@ -277,6 +283,35 @@ val allSettings: List<Setting> = listOf(
         shown = { it.look.colors.background ushr 24 < 255 },
     ),
     Setting(
+        Section.LAYOUT, R.string.set_columns,
+        Control.Choice(place({ columns }) { copy(columns = it) }) { Limits.columns.map { Option(it, R.string.columns_flowing.takeIf { _ -> it == 0 }) } },
+        note = { R.string.set_columns_dynamic.takeIf { _ -> it.look.layout.columns > 1 && it.drawn.byUsage != null } },
+        count = R.plurals.names_on_two_lines to { it.twoLines },
+    ),
+    Setting(
+        Section.LAYOUT, R.string.set_align,
+        Control.Choice(
+            place({ align }) { copy(align = it) },
+            current = { now -> now.look.layout.run { if (columns > 0 && align == Align.SPREAD) Align.START else align } },
+        ) { now -> alignNames.filterKeys { it != Align.SPREAD || now.look.layout.columns == 0 }.map { (align, name) -> Option(align, name) } },
+    ),
+    Setting(
+        Section.LAYOUT, R.string.set_gap, Control.Slider(place({ gap }) { copy(gap = it) }, 1f, R.string.unit_dp) { 8f..64f },
+        shown = { it.look.layout.columns != 1 },
+    ),
+    Setting(
+        Section.LAYOUT, R.string.set_row_height,
+        Control.Slider(place({ rowHeight }) { copy(rowHeight = it) }, 1f, R.string.unit_dp) { 32f..96f },
+        R.string.set_row_height_about, note = { R.string.set_row_height_low.takeIf { _ -> it.look.layout.rowHeight < 48f } },
+    ),
+    Setting(Section.LAYOUT, R.string.set_left, Control.Slider(place({ left }) { copy(left = it) }, 1f, R.string.unit_dp) { 0f..120f }, more = true),
+    Setting(Section.LAYOUT, R.string.set_right, Control.Slider(place({ right }) { copy(right = it) }, 1f, R.string.unit_dp) { 0f..120f }, more = true),
+    Setting(
+        Section.LAYOUT, R.string.set_top, Control.Slider(place({ top }) { copy(top = it) }, 4f, R.string.unit_dp) { 0f..400f },
+        R.string.set_top_about, more = true,
+    ),
+    Setting(Section.LAYOUT, R.string.set_bottom, Control.Slider(place({ bottom }) { copy(bottom = it) }, 4f, R.string.unit_dp) { 0f..200f }, more = true),
+    Setting(
         Section.BARS, R.string.set_hide_status,
         Control.Toggle(Prop(null, { it.bars.hideStatus }, { look, value -> look.copy(bars = look.bars.copy(hideStatus = value)) })),
     ),
@@ -298,6 +333,9 @@ private fun <T> shadow(get: Shadow.() -> T, set: Shadow.(T) -> Shadow) =
 private fun <T> usage(get: Size.ByUsage.() -> T, set: Size.ByUsage.(T) -> Size) =
     base(SIZE, { (byUsage ?: Size.ByUsage()).get() }) { value: T -> sized { set(value) } }
 
+private fun <T> place(get: PageLayout.() -> T, set: PageLayout.(T) -> PageLayout) =
+    Prop(null, { it.layout.get() }, { look, value: T -> look.copy(layout = look.layout.set(value)) })
+
 private fun growing(now: Situation) = now.drawn.byUsage != null
 
 private fun shadowOn(now: Situation) = now.drawn.shadow.on
@@ -308,6 +346,11 @@ val caseNames = mapOf(
     LetterCase.ORIGINAL to R.string.case_original, LetterCase.LOWER to R.string.case_lower,
     LetterCase.UPPER to R.string.case_upper, LetterCase.TITLE to R.string.case_title,
     LetterCase.SENTENCE to R.string.case_sentence,
+)
+
+val alignNames = mapOf(
+    Align.START to R.string.align_left, Align.CENTER to R.string.align_center,
+    Align.END to R.string.align_right, Align.SPREAD to R.string.align_spread,
 )
 
 private val weightNames = mapOf(

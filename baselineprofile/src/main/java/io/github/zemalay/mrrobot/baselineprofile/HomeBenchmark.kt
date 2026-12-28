@@ -75,6 +75,15 @@ class HomeBenchmark {
         }}}""",
     ) { usedApps() }
 
+    /** Two columns, where many names take two lines. */
+    @Test
+    fun coldStartColumns() = coldStart(
+        """{"version": 2, "look": {
+            "base": {"font": "builtin:jetbrains-mono", "weight": 500, "letterSpacing": 0.03, "lineHeight": 1.35, "size": {"type": "fixed", "sp": 22}},
+            "layout": {"columns": 2}
+        }}""",
+    )
+
     private fun MacrobenchmarkScope.usedApps(): String {
         val found = device.executeShellCommand(
             "cmd package query-activities --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER",
