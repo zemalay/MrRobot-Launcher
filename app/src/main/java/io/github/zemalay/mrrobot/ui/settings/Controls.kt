@@ -1,5 +1,10 @@
 package io.github.zemalay.mrrobot.ui.settings
 
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -26,6 +31,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.selectAll
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -50,7 +57,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import io.github.zemalay.mrrobot.R
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 
 /** The panel's own look. Never follows the settings, so no choice can make them unreadable. */
@@ -95,6 +105,22 @@ fun ActionText(
         .heightIn(min = 48.dp),
     contentAlignment = Alignment.CenterStart,
 ) { BasicText(text, style = Ink.text.copy(color = if (enabled) color else Ink.off)) }
+
+/** Where a screen reader goes on when a panel is returned to. It would start at the title, but follows the keyboard's focus. */
+@Composable
+fun Modifier.readFirst(): Modifier {
+    val context = LocalContext.current
+    if (!remember { context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled }) return this
+    val requester = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(Unit) {
+        delay(500) // it reads the title first
+        requester.requestFocus()
+        delay(500)
+        focus.clearFocus() // or it would come back here later
+    }
+    return focusRequester(requester).focusProperties { canFocus = true } // also without a keyboard
+}
 
 /** The drawn mark, such as [x], is left out for screen readers: they announce the state themselves. */
 @Composable
@@ -202,6 +228,7 @@ fun ValueField(
             field.edit { selectAll() }
         }
     }
+    if (focused) LeaveWithScreenReader()
     BasicTextField(
         state = field,
         modifier = modifier
@@ -226,6 +253,29 @@ fun ValueField(
         onKeyboardAction = { focus.clearFocus() },
         decorator = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } },
     )
+}
+
+/**
+ * A screen reader that moves on leaves the keyboard's focus behind. Once the panel scrolls, it would return to that
+ * and go through the same rows again.
+ */
+@Composable
+private fun LeaveWithScreenReader() {
+    val view = LocalView.current
+    val focus = LocalFocusManager.current
+    DisposableEffect(view) {
+        val parent = view.parent as? View
+        parent?.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onRequestSendAccessibilityEvent(host: ViewGroup, child: View, event: AccessibilityEvent): Boolean {
+                if (event.eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED) view.post {
+                    val at = view.accessibilityNodeProvider?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+                    if (at?.isFocused == false) focus.clearFocus() // not on the field itself
+                }
+                return super.onRequestSendAccessibilityEvent(host, child, event)
+            }
+        }
+        onDispose { parent?.accessibilityDelegate = null }
+    }
 }
 
 /** A field that a panel is there for: it has the keyboard from the start, and one back closes both. */

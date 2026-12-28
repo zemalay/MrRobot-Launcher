@@ -10,7 +10,9 @@ Status: **approved by Geovannio on 2026-12-28, W1 to W4 as recommended and W5 wi
 
 **Known:** in dark mode, Samsung can dim wallpapers by itself (by 23% on this phone). The preview does not, so it looks brighter than the result.
 
-**Not checked:** choosing a live wallpaper, TalkBack, the largest text, a phone held sideways, other phones and Android 8 to 16.
+**Added after 0.15.0, for TalkBack:** the picture can be moved with TalkBack's actions, and leaving the framing screen returns to the row it was opened from. A number field gives up the keyboard when TalkBack moves on; before, TalkBack could go through the same rows twice. The largest text needed no change.
+
+**Not checked:** choosing a live wallpaper, a phone held sideways, other phones and Android 8 to 16.
 
 **Why:** the launcher can already show the phone's wallpaper, but only after you lower the opacity of the background color, and nothing says so before. This makes it a setting you can find, and adds blur.
 

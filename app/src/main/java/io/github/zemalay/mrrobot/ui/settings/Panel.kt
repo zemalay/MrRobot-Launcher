@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -264,7 +265,7 @@ private fun ColumnScope.Screen(
     val row: @Composable (Setting) -> Unit = { setting ->
         key(setting.title) {
             SettingRow(
-                setting, now, marks = now.app == null || setting in marked, isOpen = layer.open == setting.title,
+                setting, now, marks = now.app == null || setting in marked, isOpen = layer.open == setting.title, returned = layer.from?.task,
                 onOpen = { layers.top = layer.copy(open = if (it) setting.title else null) }, onChange, onTask, onApp, onBlur,
             )
         }
@@ -289,7 +290,7 @@ private fun ColumnScope.Screen(
         Title(name, unsaved, onReset = if (changed.isEmpty()) null else ({ onChange { changed.fold(it) { look, prop -> prop.reset(look, now) } } }))
         // On a phone held sideways a keyboard leaves no room for it
         if (now.app != null && with(now.density) { LocalWindowInfo.current.containerSize.height.toDp() } >= 480.dp) NameSample(now, now.app.name)
-        Scrolling(layer.section) {
+        Scrolling(layer.section, layer.from?.scrolled ?: 0, onLeave = { layers.leftAt = it }) {
             if (now.app != null) BasicText(stringResource(R.string.app_appearance_about), Modifier.padding(vertical = 8.dp), style = Ink.small)
             val (more, first) = settings.filter { it.isShown(now) }.partition { it.more }
             first.forEach { row(it) }
@@ -388,10 +389,12 @@ private fun DraftBar(layers: Layers, onApply: () -> Unit) = FlowRow(
     }
 }
 
-/** Each screen of the panel starts at its own top. */
+/** Each screen of the panel starts at its own top, unless it is returned to: then at [start]. */
 @Composable
-private fun ColumnScope.Scrolling(id: Any?, content: @Composable ColumnScope.() -> Unit) = key(id) {
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), content = content)
+private fun ColumnScope.Scrolling(id: Any?, start: Int = 0, onLeave: (Int) -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = key(id) {
+    val scroll = rememberScrollState(start)
+    DisposableEffect(scroll) { onDispose { onLeave(scroll.value) } }
+    Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(bottom = 16.dp), content = content)
 }
 
 @Composable
@@ -452,7 +455,7 @@ private fun ResetEverything(onReset: () -> Unit) {
 
 @Composable
 private fun SettingRow(
-    setting: Setting, now: Situation, marks: Boolean, isOpen: Boolean, onOpen: (Boolean) -> Unit,
+    setting: Setting, now: Situation, marks: Boolean, isOpen: Boolean, returned: Task?, onOpen: (Boolean) -> Unit,
     onChange: ((Look) -> Look) -> Unit, onTask: (Task) -> Unit, onApp: AppActions, onBlur: (Int) -> Unit,
 ) {
     val view = remember { BringIntoViewRequester() }
@@ -472,7 +475,7 @@ private fun SettingRow(
                 is Control.Toggle -> ToggleRow(title, control.prop.get(now.look), rest) { on -> onChange { control.prop.set(it, on) } }
                 is Control.Action -> {
                     var asked by remember { mutableStateOf(false) }
-                    ActionText(if (asked && control.sure != null) stringResource(control.sure) else title, rest, color = if (asked) Ink.red else Ink.bright, enabled = control.enabled(now)) {
+                    ActionText(if (asked && control.sure != null) stringResource(control.sure) else title, rest.then(if (returned == control.task) Modifier.readFirst() else Modifier), color = if (asked) Ink.red else Ink.bright, enabled = control.enabled(now)) {
                         if (control.sure == null || asked) onTask(control.task)
                         asked = control.sure != null && !asked
                     }

@@ -21,6 +21,7 @@ import io.github.zemalay.mrrobot.rules.styled
 import io.github.zemalay.mrrobot.ui.settings.AppFilter
 import io.github.zemalay.mrrobot.ui.settings.FontFilter
 import io.github.zemalay.mrrobot.ui.settings.Section
+import io.github.zemalay.mrrobot.ui.settings.Task
 import kotlinx.coroutines.Job
 
 /** What lies over the page. */
@@ -40,12 +41,15 @@ sealed interface Layer {
     /**
      * [section] null is the first screen; [open] is the title of the setting that is open, such as a color.
      * [font] and [preset] are the ids of the imported font and the preset whose details are shown in their list.
-     * With [app], the settings are those of that app alone.
+     * With [app], the settings are those of that app alone. [from] is set when it is returned to.
      */
     data class Settings(
         val section: Section? = null, val open: Int? = null, val font: String? = null, val preset: String? = null,
-        val app: NameActions? = null,
+        val app: NameActions? = null, val from: Return? = null,
     ) : Layer
+
+    /** To the row of [task], with the panel [scrolled] as it was. */
+    data class Return(val task: Task, val scrolled: Int)
 
     /** Which part of the [picture] becomes the wallpaper. [isNew]: it was just chosen. */
     class Framing(val picture: Bitmap, val isNew: Boolean) : Layer
@@ -98,6 +102,7 @@ class Layers : ViewModel() {
 
     var picking by mutableStateOf<Job?>(null) // a picture is being read
     var crop by mutableStateOf(Crop()) // while it is framed
+    var leftAt = 0 // how far the last panel was scrolled when it went away
     var wallpaperBefore: Int? = null // its number while the live wallpapers are open
 
     /** The font file to add or not. Goes away with the font list. */
@@ -154,7 +159,8 @@ class Layers : ViewModel() {
             folded -> folded = false
             candidate != null -> discard()
             now is Layer.Rename -> top = now.menu
-            now is Layer.Framing -> top = Layer.Settings(Section.COLORS)
+            now is Layer.Framing ->
+                top = Layer.Settings(Section.COLORS, from = Layer.Return(if (now.isNew) Task.PICK_PICTURE else Task.FRAME_PICTURE, leftAt))
             now is Layer.Settings && (now.font ?: now.preset) != null -> top = now.copy(font = null, preset = null)
             now is Layer.Settings && now.section != null && now.open == null -> {
                 characters = false
