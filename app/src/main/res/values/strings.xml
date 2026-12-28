@@ -35,6 +35,15 @@
     <string name="more_of">more %1$s</string>
     <string name="section_colors">colors</string>
     <string name="section_bars">system bars</string>
+    <string name="set_preset">preset</string>
+    <string name="set_preset_about">sets all text settings at once; colors stay</string>
+    <string name="preset_none">your own, not saved</string>
+    <string name="preset_new">my look</string>
+    <string name="preset_save">save the current look…</string>
+    <string name="preset_save_about">keeps all text settings as they are now, to return to later</string>
+    <string name="preset_copy">make a copy</string>
+    <string name="preset_delete_sure">tap again to delete this preset; the page stays as it is</string>
+    <string name="presets_own">yours</string>
     <string name="set_font">font</string>
     <string name="font_phone">phone\'s font</string>
     <string name="font_sans">phone\'s sans serif</string>
@@ -63,6 +72,7 @@
     <string name="font_unknown">added with an older version; replace it with the same file to use its weights</string>
     <string name="font_delete">delete</string>
     <string name="font_delete_sure">tap again to delete this font</string>
+    <string name="font_delete_preset">a preset of yours uses this font; tap again to delete it</string>
     <string name="font_delete_used">the page uses this font; tap again to delete it and show the phone\'s font</string>
     <string name="font_not_a_font">This is not a .ttf or .otf font</string>
     <string name="font_broken">This font file is damaged or incomplete</string>

@@ -59,11 +59,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.data.Bars
 import io.github.zemalay.mrrobot.data.Look
+import io.github.zemalay.mrrobot.rules.builtInPresets
 import io.github.zemalay.mrrobot.ui.Layer
 import io.github.zemalay.mrrobot.ui.Layers
 import java.text.Normalizer
@@ -106,11 +108,15 @@ fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) = BoxWithC
 @Composable
 private fun Title(text: String, unsaved: Boolean = false, onReset: (() -> Unit)? = null) = Row(
     Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    BasicText(">_ $text", Modifier.semantics { heading() }, style = Ink.text.copy(color = Ink.red))
-    BasicText(if (unsaved) stringResource(R.string.unsaved) else "", Modifier.weight(1f).padding(start = 12.dp), style = Ink.small)
+    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(
+            ">_ $text", Modifier.weight(1f, fill = false).semantics { heading() },
+            maxLines = 2, overflow = TextOverflow.Ellipsis, style = Ink.text.copy(color = Ink.red),
+        )
+        if (unsaved) BasicText(stringResource(R.string.unsaved), Modifier.padding(start = 12.dp), style = Ink.small)
+    }
     if (onReset != null) ActionText(stringResource(R.string.reset), spoken = stringResource(R.string.reset_what, text), onClick = onReset)
 }
 
@@ -131,12 +137,16 @@ fun SettingsPanel(
     onResetAll: () -> Unit,
     onTask: (Task) -> Unit,
     onFont: FontActions,
+    onPresets: EditPresets,
 ) {
+    val preset = (now.presets + builtInPresets).find { it.id == layer.preset }
     val inspected = now.imported.find { it.id == layer.font }
     val name = when {
         layers.candidate != null -> stringResource(R.string.font_new)
         inspected != null -> inspected.name
-        else -> stringResource(if (layer.open == R.string.set_font) R.string.set_font else layer.section?.title ?: R.string.settings)
+        preset != null -> preset.name
+        layer.open == R.string.set_font || layer.open == R.string.set_preset -> stringResource(layer.open)
+        else -> stringResource(layer.section?.title ?: R.string.settings)
     }
     val unsaved = layers.draft != null
     Panel(name) {
@@ -150,8 +160,11 @@ fun SettingsPanel(
         } else if (inspected != null) {
             Title(name, unsaved)
             Scrolling(inspected.id) { FontDetails(inspected, now, layers.reading != null, onChange, onFont) }
+        } else if (preset != null) {
+            Title(name, unsaved)
+            Scrolling(preset.id) { PresetDetails(preset, now, onChange, onDetails = { layers.top = layer.copy(preset = it) }, onPresets) }
         } else {
-            Screen(name, layer, layers, now, onChange, onResetAll, onTask, onFont)
+            Screen(name, layer, layers, now, onChange, onResetAll, onTask, onFont, onPresets)
         }
         if (bar) DraftBar(layers, onApply)
     }
@@ -167,6 +180,7 @@ private fun ColumnScope.Screen(
     onResetAll: () -> Unit,
     onTask: (Task) -> Unit,
     onFont: FontActions,
+    onPresets: EditPresets,
 ) {
     val unsaved = layers.draft != null
     val row: @Composable (Setting) -> Unit = { setting ->
@@ -177,7 +191,10 @@ private fun ColumnScope.Screen(
             )
         }
     }
-    if (layer.open == R.string.set_font) {
+    if (layer.open == R.string.set_preset) {
+        Title(name, unsaved)
+        Scrolling(layer.open) { PresetList(now, onChange, onDetails = { layers.top = layer.copy(preset = it) }, onPresets) }
+    } else if (layer.open == R.string.set_font) {
         val font = (allSettings.first { it.title == R.string.set_font }.control as Control.FontId).prop
         Title(name, unsaved, onReset = if (font.changed(now)) ({ onChange { font.reset(it, now.fresh) } }) else null)
         Scrolling(layer.open) {
@@ -283,7 +300,7 @@ internal fun plain(text: String) = Normalizer.normalize(text.trim(), Normalizer.
 @Composable
 private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
     val summary = when (section) {
-        Section.TEXT -> "${fontName(now)}, ${now.drawn.sp.roundToInt()} ${stringResource(R.string.unit_sp)}"
+        Section.TEXT -> "${fontName(now.drawn.font, now.imported)}, ${now.drawn.sp.roundToInt()} ${stringResource(R.string.unit_sp)}"
         Section.COLORS -> now.look.colors.run { "${hexOf(text)}, ${hexOf(accent)}, ${hexOf(background)}" }
         Section.BARS -> stringResource(
             when (now.look.bars) {
@@ -342,7 +359,10 @@ private fun SettingRow(
                     Box(Modifier.size(24.dp).background(Color(argb or (255 shl 24))).drawBehind { drawRect(Ink.quiet, style = Stroke(1.dp.toPx())) })
                     ActionText("  $title   ${hexOf(argb)}", rest, spoken = "$title, ${hexOf(argb)}") { onOpen(!isOpen) }
                 }
-                is Control.FontId -> ActionText("$title   ${fontName(now)}   >", rest, spoken = "$title, ${fontName(now)}") { onOpen(true) }
+                is Control.FontId, Control.Preset -> {
+                    val value = if (control == Control.Preset) presetName(now) else fontName(now.drawn.font, now.imported)
+                    ActionText("$title   $value   >", rest, spoken = "$title, $value") { onOpen(true) }
+                }
                 is Control.Slider -> {
                     BasicText(title, rest, style = Ink.text)
                     SliderValue(title, control.current(now), control.range(now), control.step, stringResource(control.unit)) { value ->

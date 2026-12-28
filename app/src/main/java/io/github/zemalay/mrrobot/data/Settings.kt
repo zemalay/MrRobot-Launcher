@@ -14,7 +14,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
-data class Settings(val look: Look = Look(), val fonts: List<ImportedFont> = emptyList())
+data class Settings(
+    val look: Look = Look(), val fonts: List<ImportedFont> = emptyList(),
+    val textPresets: List<TextPreset> = emptyList(), // the user's own; built-in ones are in the code
+)
+
+@Serializable
+data class TextPreset(val id: String, val name: String, val style: Style)
 
 /** Everything that decides how the page looks, apart from changes to single apps. */
 @Serializable
@@ -66,6 +72,7 @@ object Limits {
     val lineHeight = 1f..2.5f
     val blur = 0f..24f
     val offset = -12f..12f
+    const val NAME = 60 // letters, for fonts and presets
 }
 
 val settingsFormat = JsonFormat(Settings.serializer(), listOf(::textIntoBase), Settings::valid)
@@ -93,7 +100,10 @@ private fun textIntoBase(old: JsonObject): JsonObject {
     )
 }
 
-fun Settings.valid() = copy(look = look.copy(base = look.base.valid(fonts)))
+fun Settings.valid() = copy(
+    look = look.copy(base = look.base.valid(fonts)),
+    textPresets = textPresets.distinctBy { it.id }.map { it.copy(style = it.style.valid(fonts)) },
+)
 
 private fun Style.valid(fonts: List<ImportedFont>) = copy(
     size = when (size) {

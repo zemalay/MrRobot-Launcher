@@ -142,7 +142,7 @@ private fun pageInsets(bars: Bars): WindowInsets {
 }
 
 @Composable
-private fun nameStyle(look: Look, font: LoadedFont): TextStyle {
+fun nameStyle(look: Look, font: LoadedFont): TextStyle {
     val density = LocalDensity.current
     val automatic = automaticWeight(LocalConfiguration.current)
     return remember(look, font, density, automatic) {

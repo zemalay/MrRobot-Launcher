@@ -3,6 +3,7 @@ package io.github.zemalay.mrrobot.fonts
 import io.github.zemalay.mrrobot.data.ImportedFile
 import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.data.Settings
+import io.github.zemalay.mrrobot.model.Style
 
 /** What a style calls an imported font: this and its id. */
 const val IMPORTED = "imported:"
@@ -50,12 +51,13 @@ fun List<ImportedFont>.with(family: String, name: String, file: ImportedFile, re
 fun ImportedFile.sameCut(other: ImportedFile) =
     italic == other.italic && lightest == other.lightest && boldest == other.boldest
 
-/** The page shows the phone's font if it used this one. */
+/** The page and presets that used this font get the phone's. */
 fun Settings.withoutFont(id: String): Settings {
     val font = fonts.find { it.id == id } ?: return this
-    val base = look.base
+    fun Style.without() = if (this.font == font.styleId) copy(font = "system:default") else this
     return copy(
-        look = if (base.font == font.styleId) look.copy(base = base.copy(font = "system:default")) else look,
+        look = look.copy(base = look.base.without()),
         fonts = fonts - font,
+        textPresets = textPresets.map { it.copy(style = it.style.without()) },
     )
 }

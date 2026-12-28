@@ -8,6 +8,7 @@ import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.data.Limits
 import io.github.zemalay.mrrobot.data.Look
+import io.github.zemalay.mrrobot.data.TextPreset
 import io.github.zemalay.mrrobot.fonts.Weights
 import io.github.zemalay.mrrobot.fonts.builtInFonts
 import io.github.zemalay.mrrobot.model.LetterCase
@@ -32,7 +33,7 @@ class Prop<T>(val get: (Look) -> T, val set: (Look, T) -> Look) {
 /** What a setting may need to know to decide whether and how to show itself. */
 class Situation(
     val look: Look, val applied: Look, val fresh: Look, // with the draft, without it, as on a new install
-    val font: LoadedFont, val fonts: Fonts, val imported: List<ImportedFont>,
+    val font: LoadedFont, val fonts: Fonts, val imported: List<ImportedFont>, val presets: List<TextPreset>,
     val density: Density, val samples: List<String>,
 ) {
     val drawn = look.base.drawn
@@ -58,9 +59,10 @@ sealed interface Control {
     class ColorValue(val prop: Prop<Int>) : Control
     class FontId(val prop: Prop<String>) : Control
     class Action(val task: Task) : Control
+    data object Preset : Control
 }
 
-/** Null for actions, which have nothing to reset. */
+/** Null for what has no value of its own to reset. */
 val Control.prop: Prop<*>?
     get() = when (this) {
         is Control.Toggle -> prop
@@ -68,7 +70,7 @@ val Control.prop: Prop<*>?
         is Control.Slider -> prop
         is Control.ColorValue -> prop
         is Control.FontId -> prop
-        is Control.Action -> null
+        is Control.Action, Control.Preset -> null
     }
 
 class Setting(
@@ -83,6 +85,7 @@ class Setting(
 
 /** Every setting, once. The panel, search and reset all work from this list. */
 val allSettings: List<Setting> = listOf(
+    Setting(Section.TEXT, R.string.set_preset, Control.Preset, R.string.set_preset_about),
     Setting(
         Section.TEXT, R.string.set_font, Control.FontId(base({ font }) { copy(font = it) }),
         note = { it.font.problem },
@@ -119,13 +122,7 @@ val allSettings: List<Setting> = listOf(
     Setting(
         Section.TEXT, R.string.set_case,
         Control.Choice(base({ letterCase }) { copy(letterCase = it) }) {
-            listOf(
-                Option(LetterCase.ORIGINAL, R.string.case_original),
-                Option(LetterCase.LOWER, R.string.case_lower),
-                Option(LetterCase.UPPER, R.string.case_upper),
-                Option(LetterCase.TITLE, R.string.case_title),
-                Option(LetterCase.SENTENCE, R.string.case_sentence),
-            )
+            caseNames.map { (case, name) -> Option(case, name) }
         },
     ),
     Setting(
@@ -209,6 +206,12 @@ private fun <T> shadow(get: Shadow.() -> T, set: Shadow.(T) -> Shadow) =
 private fun shadowOn(now: Situation) = now.drawn.shadow.on
 
 private fun usualWeight(font: String?) = builtInFonts.find { it.id == font }?.usual ?: 400
+
+val caseNames = mapOf(
+    LetterCase.ORIGINAL to R.string.case_original, LetterCase.LOWER to R.string.case_lower,
+    LetterCase.UPPER to R.string.case_upper, LetterCase.TITLE to R.string.case_title,
+    LetterCase.SENTENCE to R.string.case_sentence,
+)
 
 private val weightNames = mapOf(
     100 to R.string.weight_100, 200 to R.string.weight_200, 300 to R.string.weight_300,

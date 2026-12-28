@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.zemalay.mrrobot.R
+import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.fonts.Category
 import io.github.zemalay.mrrobot.fonts.Weights
 import io.github.zemalay.mrrobot.fonts.builtInFonts
@@ -48,12 +49,9 @@ import kotlinx.coroutines.withContext
 private class Item(val id: String, val name: String, val category: Category, val details: String? = null)
 
 @Composable
-fun fontName(now: Situation): String {
-    val id = now.drawn.font
-    return builtInFonts.find { it.id == id }?.name
-        ?: now.imported.find { it.styleId == id }?.name
-        ?: stringResource((SystemFont.entries.find { it.id == id } ?: SystemFont.DEFAULT).label)
-}
+fun fontName(id: String, imported: List<ImportedFont>) = builtInFonts.find { it.id == id }?.name
+    ?: imported.find { it.styleId == id }?.name
+    ?: stringResource((SystemFont.entries.find { it.id == id } ?: SystemFont.DEFAULT).label)
 
 /** Every font, drawn in itself. */
 @Composable

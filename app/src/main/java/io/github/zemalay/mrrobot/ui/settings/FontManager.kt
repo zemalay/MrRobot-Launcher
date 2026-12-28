@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.data.ImportedFile
 import io.github.zemalay.mrrobot.data.ImportedFont
+import io.github.zemalay.mrrobot.data.Limits
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.fonts.Weights
 import io.github.zemalay.mrrobot.fonts.sameCut
@@ -31,7 +32,6 @@ import io.github.zemalay.mrrobot.fonts.styleId
 import io.github.zemalay.mrrobot.rules.drawn
 import io.github.zemalay.mrrobot.ui.Candidate
 import io.github.zemalay.mrrobot.ui.LoadedFont
-import io.github.zemalay.mrrobot.ui.NAME_LENGTH
 import io.github.zemalay.mrrobot.ui.exactWeights
 import java.text.DateFormat
 import java.util.Date
@@ -86,14 +86,7 @@ fun FontDetails(font: ImportedFont, now: Situation, reading: Boolean, onChange: 
     else ActionText(stringResource(R.string.font_use), Modifier.fillMaxWidth()) {
         onChange { it.copy(base = it.base.copy(font = font.styleId)) }
     }
-    BasicText(stringResource(R.string.font_name), style = Ink.small)
-    var typed by remember { mutableStateOf(font.name) }
-    fun store() = typed.trim().take(NAME_LENGTH).ifEmpty { null }?.let { onFont.rename(font.id, it) }
-    DisposableEffect(Unit) { onDispose { store() } } // left with the cursor still in the field
-    ValueField(
-        stringResource(R.string.font_name), font.name, KeyboardType.Text, { it.trim() == font.name }, Modifier.fillMaxWidth(),
-        onDone = { store() },
-    ) { typed = it }
+    NameField(font.name) { onFont.rename(font.id, it) }
     if (font.files.isEmpty()) BasicText(stringResource(R.string.font_unknown), style = Ink.small)
     if (font.family.isNotEmpty() && font.family != font.name) BasicText(stringResource(R.string.font_family, font.family), style = Ink.small)
     font.files.sortedWith(compareBy({ it.italic }, { it.lightest })).forEach {
@@ -103,10 +96,27 @@ fun FontDetails(font: ImportedFont, now: Situation, reading: Boolean, onChange: 
     font.files.mapNotNull { it.license }.distinct().forEach { BasicText(it, Modifier.padding(top = 8.dp), style = Ink.small) }
     ActionText(stringResource(if (reading) R.string.font_reading else R.string.font_replace), Modifier.fillMaxWidth(), enabled = !reading) { onFont.pick(font.id) }
     var asked by remember { mutableStateOf(false) }
-    val question = if (used || now.applied.base.drawn.font == font.styleId) R.string.font_delete_used else R.string.font_delete_sure
+    val question = when {
+        used || now.applied.base.drawn.font == font.styleId -> R.string.font_delete_used
+        now.presets.any { it.style.font == font.styleId } -> R.string.font_delete_preset
+        else -> R.string.font_delete_sure
+    }
     ActionText(
         stringResource(if (asked) question else R.string.font_delete), Modifier.fillMaxWidth(), color = if (asked) Ink.red else Ink.bright,
     ) { if (asked) onFont.delete(font.id) else asked = true }
+}
+
+/** Names a font or preset. An empty name changes nothing. */
+@Composable
+fun NameField(name: String, onRename: (String) -> Unit) {
+    BasicText(stringResource(R.string.font_name), style = Ink.small)
+    var typed by remember { mutableStateOf(name) }
+    fun store() = typed.trim().take(Limits.NAME).ifEmpty { null }?.let(onRename)
+    DisposableEffect(Unit) { onDispose { store() } } // left with the cursor still in the field
+    ValueField(
+        stringResource(R.string.font_name), name, KeyboardType.Text, { it.trim() == name }, Modifier.fillMaxWidth(),
+        onDone = { store() },
+    ) { typed = it }
 }
 
 @Composable

@@ -124,7 +124,7 @@ class HomeActivity : ComponentActivity() {
                         layer = layer,
                         layers = layers,
                         now = Situation(
-                            wanted, saved.look, newLook(phone), font, app.fonts, saved.fonts, density,
+                            wanted, saved.look, newLook(phone), font, app.fonts, saved.fonts, saved.textPresets, density,
                             samples = remember(entries) { entries.orEmpty().map { it.name }.distinct().take(3) },
                         ),
                         onChange = ::change,
@@ -138,6 +138,7 @@ class HomeActivity : ComponentActivity() {
                         },
                         onTask = ::start,
                         onFont = fontActions,
+                        onPresets = { edit -> app.settings.edit { it.copy(textPresets = edit(it.textPresets)) } },
                     )
                 }
             }

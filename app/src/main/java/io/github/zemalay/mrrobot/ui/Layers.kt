@@ -19,9 +19,9 @@ sealed interface Layer {
 
     /**
      * [section] null is the first screen; [open] is the title of the setting that is open, such as a color.
-     * [font] is the id of the imported font whose details are shown in the font list.
+     * [font] and [preset] are the ids of the imported font and the preset whose details are shown in their list.
      */
-    data class Settings(val section: Section? = null, val open: Int? = null, val font: String? = null) : Layer
+    data class Settings(val section: Section? = null, val open: Int? = null, val font: String? = null, val preset: String? = null) : Layer
 }
 
 /** Outlives rotation, which recreates the activity. */
@@ -81,7 +81,7 @@ class Layers : ViewModel() {
         when {
             folded -> folded = false
             candidate != null -> discard()
-            now is Layer.Settings && now.font != null -> top = now.copy(font = null)
+            now is Layer.Settings && (now.font ?: now.preset) != null -> top = now.copy(font = null, preset = null)
             now is Layer.Settings && now.section != null && now.open == null -> {
                 characters = false
                 top = Layer.Settings()

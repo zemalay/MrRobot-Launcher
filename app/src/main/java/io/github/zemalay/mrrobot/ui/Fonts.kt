@@ -27,6 +27,7 @@ import androidx.core.graphics.createBitmap
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.data.ImportedFile
 import io.github.zemalay.mrrobot.data.ImportedFont
+import io.github.zemalay.mrrobot.data.Limits
 import io.github.zemalay.mrrobot.fonts.BuiltInFont
 import io.github.zemalay.mrrobot.fonts.Cut
 import io.github.zemalay.mrrobot.fonts.FontFacts
@@ -332,7 +333,7 @@ class Fonts(private val context: Context) {
             val file = ImportedFile(
                 copy.name, checksum, facts.weights.first, facts.weights.last, facts.italic, facts.ligatures, facts.license?.take(300), now,
             )
-            val name = facts.family.ifEmpty { nameOf(uri) }.take(NAME_LENGTH)
+            val name = facts.family.ifEmpty { nameOf(uri) }.take(Limits.NAME)
             val font = imported(ImportedFont(copy.name, name, facts.family, listOf(file))) ?: throw Refusal(R.string.font_unusable)
             ensureActive()
             Candidate(facts, name, file, font, replaces, copy)
@@ -399,7 +400,6 @@ class Fonts(private val context: Context) {
     }
 }
 
-const val NAME_LENGTH = 60
 
 /** What the phone's bold text setting adds to a weight. */
 val Configuration.boldText: Int

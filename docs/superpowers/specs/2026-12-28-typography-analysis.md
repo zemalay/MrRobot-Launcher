@@ -27,6 +27,14 @@ Status: **approved by Geovannio on 2026-12-28, with T1 to T8 as recommended.**
 | The start guard protects the page | It also covers the font list | A font can crash there first |
 | Deleting says how many apps use the font | It says whether the page uses it | Fonts for single apps come with step 4 |
 
+**Step 5 was built on 2026-12-28 as version 0.5.0**, before step 4, so that a page from an older version can be saved before trying others. It differs in these points:
+
+| Here | Built | Why |
+|---|---|---|
+| Line height is not mentioned for presets | 1.35x in all eight, as on a new install | A preset sets every value |
+| Color is part of a style | Presets leave it alone, also your own | Colors have their own settings |
+| Restore built-in presets | Not needed | They cannot be changed; "make a copy" gives one that is yours |
+
 It builds on the [approved preferences proposal](2026-12-28-advanced-preferences-analysis.md) (called "the proposal" below) and on version 0.2.0. Where this request and the proposal disagree, section 1 lists the decision.
 
 ## 1. Summary and decisions
