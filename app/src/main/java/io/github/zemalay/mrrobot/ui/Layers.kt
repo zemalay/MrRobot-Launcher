@@ -14,6 +14,7 @@ import io.github.zemalay.mrrobot.model.PageLayout
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.rules.drawn
 import io.github.zemalay.mrrobot.rules.styled
+import io.github.zemalay.mrrobot.ui.settings.AppFilter
 import io.github.zemalay.mrrobot.ui.settings.FontFilter
 import io.github.zemalay.mrrobot.ui.settings.Section
 import kotlinx.coroutines.Job
@@ -43,6 +44,8 @@ class Layers : ViewModel() {
     var top by mutableStateOf<Layer>(Layer.None)
     var search by mutableStateOf("")
     var fontFilter by mutableStateOf(FontFilter()) // stays while a font's details are open
+
+    var appFilter by mutableStateOf(AppFilter())
 
     /** The key of the app whose text settings are open. Null when they are those of the page. */
     val target get() = (top as? Layer.Settings)?.app?.entry?.key?.encode()
@@ -131,6 +134,7 @@ class Layers : ViewModel() {
             }
             now is Layer.Settings && now.open != null -> {
                 fontFilter = FontFilter()
+                appFilter = AppFilter()
                 top = now.copy(open = null)
             }
             now is Layer.Settings && search.isNotEmpty() -> search = ""
@@ -150,6 +154,7 @@ class Layers : ViewModel() {
         top = Layer.None
         search = ""
         fontFilter = FontFilter()
+        appFilter = AppFilter()
         comparing = false
         folded = false
         characters = false

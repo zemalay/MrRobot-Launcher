@@ -5,6 +5,7 @@ import io.github.zemalay.mrrobot.model.LetterCase
 import io.github.zemalay.mrrobot.model.PageLayout
 import io.github.zemalay.mrrobot.model.Shadow
 import io.github.zemalay.mrrobot.model.Size
+import io.github.zemalay.mrrobot.model.SortBy
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.model.Tint
 import io.github.zemalay.mrrobot.model.parseHex
@@ -144,4 +145,25 @@ class JsonFormatTest {
         assertEquals(0x80FF0033.toInt(), parseHex("#80FF0033"))
         listOf("", "#", "#GG0033", "#12345", "+FF003", "#-F0033").forEach { assertNull(it, parseHex(it)) }
     }
+
+    @Test
+    fun `hidden and pinned apps and the order are kept`() {
+        val mine = Settings(
+            look = Look(layout = PageLayout(sort = SortBy.LAST_OPENED, reversed = true)),
+            hidden = setOf("app|0|b/.B", "app|95|b/.B"), pinned = listOf("app|0|z/.Z", "app|0|a/.A"),
+        )
+        assertEquals(mine, format.read(format.write(mine)))
+    }
+
+    @Test
+    fun `a file from before hidden apps shows every app from A to Z`() {
+        val old = format.read("""{"version":2,"look":{"layout":{"columns":2}},"favorites":["builtin:inter"]}""")!!
+        assertEquals(emptySet<String>() to emptyList<String>(), old.hidden to old.pinned)
+        assertEquals(PageLayout(columns = 2), old.look.layout)
+        assertEquals(SortBy.NAME, format.read("""{"version":2,"look":{"layout":{"sort":"WAVY"}}}""")!!.look.layout.sort)
+    }
+
+    @Test
+    fun `an app pinned twice in a damaged file is pinned once`() =
+        assertEquals(listOf("a", "b"), format.read("""{"version":2,"pinned":["a","b","a"]}""")!!.pinned)
 }

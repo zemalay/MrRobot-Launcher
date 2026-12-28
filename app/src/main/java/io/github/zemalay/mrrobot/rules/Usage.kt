@@ -3,7 +3,10 @@ package io.github.zemalay.mrrobot.rules
 import kotlin.math.pow
 import kotlinx.serialization.Serializable
 
-/** [score] counts openings, fading with time; it is only true at [lastLaunch] (epoch ms). */
+/**
+ * [score] counts openings, fading with time; it is only true at [lastLaunch] (epoch ms). With no [launches],
+ * that is when the openings were forgotten.
+ */
 @Serializable
 data class Usage(val score: Double = 0.0, val lastLaunch: Long = 0, val launches: Int = 0)
 

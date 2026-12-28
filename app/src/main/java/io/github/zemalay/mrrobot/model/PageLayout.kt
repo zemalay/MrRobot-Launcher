@@ -11,7 +11,11 @@ data class PageLayout(
     val rowHeight: Float = 48f, // at least
     val left: Float = 16f, val right: Float = 16f, // swapped in languages written from the right
     val top: Float = 0f, val bottom: Float = 0f,
+    val sort: SortBy = SortBy.NAME, val reversed: Boolean = false,
 )
+
+/** [NAME] is A to Z. The others start with the most used, the last opened and the newest app. */
+enum class SortBy { NAME, USE, LAST_OPENED, INSTALLED }
 
 /** [SPREAD] shares the spare room of a line between its names. It needs flowing names; in columns it is [START]. */
 enum class Align { START, CENTER, END, SPREAD }

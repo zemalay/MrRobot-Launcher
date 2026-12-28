@@ -45,7 +45,7 @@ class MrRobotApp : Application() {
             val page = now.look.base
             fonts.load(listOf(page) + now.apps.values.map { it.style.over(page) }, now.fonts, mayTidy = settings.intact)
         }
-        apps = AppRepository(this, scope, BuildConfig.PAD_ENTRIES, usage.state)
+        apps = AppRepository(this, scope, BuildConfig.PAD_ENTRIES, usage.state, settings.state)
     }
 
     /** Used while there is no settings file. Before 0.3.0 none was written until something was changed. */

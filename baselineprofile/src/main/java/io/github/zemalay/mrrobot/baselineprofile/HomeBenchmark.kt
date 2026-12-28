@@ -78,6 +78,19 @@ class HomeBenchmark {
         }}""",
     )
 
+    /** Pinned names, a hidden one and the rest by use: the start also waits for the order. */
+    @Test
+    fun coldStartSorted() = coldStart(
+        """{"version": 2,
+            "look": {
+                "base": {"font": "builtin:jetbrains-mono", "weight": 500, "letterSpacing": 0.03, "lineHeight": 1.35},
+                "layout": {"sort": "USE"}
+            },
+            "pinned": ["app|0|com.android.vending/com.android.vending.AssetBrowserActivity", "app|0|com.android.settings/com.android.settings.Settings"],
+            "hidden": ["app|0|com.android.chrome/com.google.android.apps.chrome.Main"]
+        }""",
+    ) { usedApps() }
+
     private fun MacrobenchmarkScope.usedApps(): String {
         val found = device.executeShellCommand(
             "cmd package query-activities --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER",

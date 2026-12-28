@@ -13,6 +13,17 @@ fun UsageLog.launched(key: String, now: Long) = UsageLog(
     apps = apps + (key to apps[key].launched(now)),
 )
 
+/** Starts over for one app. */
+fun UsageLog.forgotten(key: String, now: Long) = copy(apps = apps + (key to Usage(lastLaunch = now)))
+
+fun UsageLog.opened(key: String) = (apps[key]?.launches ?: 0) > 0
+
+fun UsageLog.anyOpened() = apps.any { it.value.launches > 0 }
+
+/** Since when no opening of this app was counted. Null when it was opened, or while nothing has been counted. */
+fun UsageLog.unopenedSince(key: String, installedAt: Long): Long? =
+    if (trackingSince == 0L || opened(key)) null else maxOf(trackingSince, installedAt, apps[key]?.lastLaunch ?: 0)
+
 val usageFormat = JsonFormat(UsageLog.serializer(), emptyList(), UsageLog::valid)
 
 fun UsageLog.valid() = copy(

@@ -18,8 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import io.github.zemalay.mrrobot.data.Settings
 import io.github.zemalay.mrrobot.data.UsageLog
-import io.github.zemalay.mrrobot.rules.mostUsed
+import io.github.zemalay.mrrobot.rules.Ranks
+import io.github.zemalay.mrrobot.rules.ranks
 import java.io.File
 import java.text.Collator
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +36,8 @@ import kotlinx.coroutines.launch
 
 /** The installed apps of every profile, A to Z, kept current for the life of the process. */
 class AppRepository(
-    context: Context, scope: CoroutineScope, private val padTo: Int, private val usage: StateFlow<UsageLog?>,
+    context: Context, scope: CoroutineScope, private val padTo: Int,
+    private val usage: StateFlow<UsageLog?>, private val settings: StateFlow<Settings?>,
 ) {
 
 
@@ -48,8 +51,8 @@ class AppRepository(
     /** Null until the first load. */
     val entries: StateFlow<List<Entry>?> = _entries.asStateFlow()
 
-    /** The keys of the apps in use, most used first. Null until known. Sizes follow it, so it changes only out of sight. */
-    var used by mutableStateOf<List<String>?>(null)
+    /** The orders of the apps. Null until known. Sizes and places follow them, so they change only out of sight. */
+    var ranks by mutableStateOf<Ranks?>(null)
         private set
 
     private val reloads = Channel<Unit>(Channel.CONFLATED)
@@ -79,7 +82,8 @@ class AppRepository(
         reload()
         scope.launch {
             usage.first { it != null }
-            synchronized(lock) { if (used == null) rank() }
+            settings.first { it != null }
+            synchronized(lock) { if (ranks == null) rank() }
         }
         scope.launch(Dispatchers.Default) {
             attempt(::restore)?.let { publish(it, real = false) }
@@ -124,12 +128,13 @@ class AppRepository(
         }
     }
 
-    /** Puts the apps in order of use, also in sight of the user, who asked for it. */
+    /** Puts the apps in their orders, also in sight of the user, who asked for it. */
     fun rank(): Unit = synchronized(lock) {
         val installed = _entries.value
         val log = usage.value
-        if (installed.isNullOrEmpty() || log == null) return
-        used = log.mostUsed(installed.map { it.key.encode() }, System.currentTimeMillis())
+        val hidden = settings.value?.hidden
+        if (installed.isNullOrEmpty() || log == null || hidden == null) return
+        ranks = log.ranks(installed, hidden, System.currentTimeMillis())
     }
 
     private fun publish(entries: List<Entry>, real: Boolean) = synchronized(lock) {
@@ -147,7 +152,7 @@ class AppRepository(
             _entries.value = kept + missed
             pending = fresh
         }
-        if (used == null || homesVisible == 0) rank()
+        if (ranks == null || homesVisible == 0) rank()
         if (real) loadedOnce = true
     }
 

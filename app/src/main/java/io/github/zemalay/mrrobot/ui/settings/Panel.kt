@@ -53,8 +53,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
@@ -70,9 +70,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import io.github.zemalay.mrrobot.R
+import io.github.zemalay.mrrobot.apps.Entry
 import io.github.zemalay.mrrobot.data.Bars
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.model.Align
+import io.github.zemalay.mrrobot.model.SortBy
 import io.github.zemalay.mrrobot.rules.builtInPresets
 import io.github.zemalay.mrrobot.ui.Layer
 import io.github.zemalay.mrrobot.ui.Layers
@@ -131,11 +133,20 @@ private fun Title(text: String, unsaved: Boolean = false, onReset: (() -> Unit)?
 }
 
 @Composable
-fun NameActionsPanel(name: String, onInfo: () -> Unit, onAppearance: () -> Unit, onSettings: () -> Unit) = Panel(name) {
-    Title(name)
-    ActionText(stringResource(R.string.app_info), Modifier.fillMaxWidth(), onClick = onInfo)
-    ActionText(stringResource(R.string.app_appearance), Modifier.fillMaxWidth(), onClick = onAppearance)
-    ActionText(stringResource(R.string.launcher_settings), Modifier.fillMaxWidth(), onClick = onSettings)
+fun NameActionsPanel(
+    entry: Entry, pinned: Boolean, hidden: Boolean, onInfo: () -> Unit, onAppearance: () -> Unit,
+    onPin: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onSettings: () -> Unit,
+) = Panel(spoken(entry)) {
+    Title(entry.shown)
+    Scrolling(null) {
+        ActionText(stringResource(R.string.app_info), Modifier.fillMaxWidth(), onClick = onInfo)
+        ActionText(stringResource(R.string.app_appearance), Modifier.fillMaxWidth(), onClick = onAppearance)
+        ToggleRow(stringResource(R.string.app_pin), pinned, Modifier.fillMaxWidth(), onPin)
+        // The menu stays open and as it is, so a second tap undoes a slip
+        ToggleRow(stringResource(R.string.app_hide), hidden, Modifier.fillMaxWidth(), onHide)
+        BasicText(stringResource(R.string.app_hide_about), style = Ink.small)
+        ActionText(stringResource(R.string.launcher_settings), Modifier.fillMaxWidth(), onClick = onSettings)
+    }
 }
 
 @Composable
@@ -149,6 +160,7 @@ fun SettingsPanel(
     onOffer: (Boolean) -> Unit,
     onTask: (Task) -> Unit,
     onFont: FontActions,
+    onApp: AppActions,
     onPresets: EditPresets,
 ) {
     val preset = (now.presets + builtInPresets).find { it.id == layer.preset }
@@ -157,7 +169,7 @@ fun SettingsPanel(
         layers.candidate != null -> stringResource(R.string.font_new)
         inspected != null -> inspected.name
         preset != null -> preset.name
-        layer.open == R.string.set_font || layer.open == R.string.set_preset ->
+        layer.open == R.string.set_font || layer.open == R.string.set_preset || layer.open == R.string.set_hidden ->
             listOfNotNull(now.app?.name, stringResource(layer.open)).joinToString()
         now.app != null -> listOf(now.app.name, stringResource(R.string.app_appearance)).joinToString()
         else -> stringResource(layer.section?.title ?: R.string.settings)
@@ -178,7 +190,7 @@ fun SettingsPanel(
             Title(name, unsaved)
             Scrolling(preset.id) { PresetDetails(preset, now, onChange, onDetails = { layers.top = layer.copy(preset = it) }, onPresets) }
         } else {
-            Screen(name, layer, layers, now, onChange, onResetAll, onOffer, onTask, onFont, onPresets)
+            Screen(name, layer, layers, now, onChange, onResetAll, onOffer, onTask, onFont, onApp, onPresets)
         }
         if (bar) DraftBar(layers, onApply)
     }
@@ -195,6 +207,7 @@ private fun ColumnScope.Screen(
     onOffer: (Boolean) -> Unit,
     onTask: (Task) -> Unit,
     onFont: FontActions,
+    onApp: AppActions,
     onPresets: EditPresets,
 ) {
     val unsaved = layers.draft != null
@@ -204,7 +217,7 @@ private fun ColumnScope.Screen(
         key(setting.title) {
             SettingRow(
                 setting, now, marks = now.app == null || setting in marked, isOpen = layer.open == setting.title,
-                onOpen = { layers.top = layer.copy(open = if (it) setting.title else null) }, onChange, onTask,
+                onOpen = { layers.top = layer.copy(open = if (it) setting.title else null) }, onChange, onTask, onApp,
             )
         }
     }
@@ -219,6 +232,9 @@ private fun ColumnScope.Screen(
             onDetails = { layers.top = layer.copy(font = it) }, onLike = onFont::like, onImport = { onFont.pick(null) },
             Modifier.weight(1f, fill = false),
         )
+    } else if (layer.open == R.string.set_hidden) {
+        Title(name, unsaved)
+        AppList(now, layers.appFilter, { layers.appFilter = it }, onApp, Modifier.weight(1f, fill = false))
     } else if (layer.section != null) {
         val settings = allSettings.filter { it.section == layer.section }
         val changed = settings.mapNotNull { it.control.prop }.filter { it.changed(now) }
@@ -341,8 +357,10 @@ private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
         Section.COLORS -> now.look.colors.run { "${hexOf(text)}, ${hexOf(accent)}, ${hexOf(background)}" }
         Section.LAYOUT -> now.look.layout.run {
             val how = if (columns == 0) stringResource(R.string.columns_flowing) else pluralStringResource(R.plurals.columns, columns, columns)
-            "$how, ${stringResource(alignNames.getValue(if (columns > 0 && align == Align.SPREAD) Align.START else align))}"
+            val order = if (sort == SortBy.NAME && !reversed) null else stringResource(sortNames.getValue(sort))
+            listOfNotNull(how, stringResource(alignNames.getValue(if (columns > 0 && align == Align.SPREAD) Align.START else align)), order).joinToString()
         }
+        Section.APPS -> stringResource(R.string.apps_summary, now.pinned().size, now.hiddenCount())
         Section.BARS -> stringResource(
             when (now.look.bars) {
                 Bars(hideStatus = false, hideNavigation = false) -> R.string.bars_shown
@@ -387,7 +405,7 @@ private fun ResetEverything(onReset: () -> Unit) {
 @Composable
 private fun SettingRow(
     setting: Setting, now: Situation, marks: Boolean, isOpen: Boolean, onOpen: (Boolean) -> Unit,
-    onChange: ((Look) -> Look) -> Unit, onTask: (Task) -> Unit,
+    onChange: ((Look) -> Look) -> Unit, onTask: (Task) -> Unit, onApp: AppActions,
 ) {
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(isOpen) {
@@ -416,8 +434,12 @@ private fun SettingRow(
                     Box(Modifier.size(24.dp).background(Color(argb or (255 shl 24))).drawBehind { drawRect(Ink.quiet, style = Stroke(1.dp.toPx())) })
                     ActionText("  $title   ${hexOf(argb)}", rest, spoken = "$title, ${hexOf(argb)}") { onOpen(!isOpen) }
                 }
-                is Control.FontId, Control.Preset -> {
-                    val value = if (control == Control.Preset) presetName(now) else fontName(now.drawn.font, now.imported)
+                is Control.FontId, Control.Preset, Control.Hidden -> {
+                    val value = when (control) {
+                        Control.Preset -> presetName(now)
+                        Control.Hidden -> "${now.hiddenCount()}"
+                        else -> fontName(now.drawn.font, now.imported)
+                    }
                     ActionText("$title   $value   >", rest, spoken = "$title, $value") { onOpen(true) }
                 }
                 is Control.Slider -> {
@@ -426,7 +448,7 @@ private fun SettingRow(
                         onChange { control.prop.set(it, value) }
                     }
                 }
-                is Control.Choice<*> -> BasicText(title, rest, style = Ink.text)
+                is Control.Choice<*>, Control.Pinned -> BasicText(title, rest, style = Ink.text)
             }
             if (prop != null && marks && now.app != null && !prop.changed(now)) {
                 val inherited = stringResource(R.string.inherited)
@@ -452,6 +474,7 @@ private fun SettingRow(
             is Control.Slider -> SliderRow(title, control.current(now), control.range(now), control.step) { value ->
                 onChange { control.prop.set(it, value) }
             }
+            Control.Pinned -> PinnedApps(now, onApp)
             is Control.ColorValue -> if (isOpen) ColorPicker(control.prop.get(now.look)) { value -> onChange { control.prop.set(it, value) } }
             else -> Unit
         }

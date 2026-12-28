@@ -97,6 +97,7 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(
     entries: List<Entry>?,
+    pinned: Int, // the first ones, on rows of their own
     look: Look,
     apps: Map<String, AppSettings>,
     fonts: Map<String, LoadedFont>, // every one that the look and the apps use
@@ -153,7 +154,7 @@ fun HomeScreen(
                 )
             }
             val locale = LocalConfiguration.current.locales[0]
-            Names(layout, oneLine = own.isNotEmpty() || layout.columns > 0, names, scroll) {
+            Names(layout, oneLine = own.isNotEmpty() || layout.columns > 0, names, scroll, pinned = if (samples == null) pinned else 0, order = samples ?: entries) {
                 val shown = own[samplesOf] ?: page
                 if (samples != null) samples.forEach { Name(shown.letterCase.apply(it, locale), shown.style, cell, onClick = { onEmptyTap() }) }
                 else entries?.forEach { entry ->
@@ -172,6 +173,7 @@ class NamesState {
     var broken by mutableIntStateOf(0) // names that take two lines
         private set
     private var layout: PageLayout? = null
+    private var order: Any? = null
     private var tops = IntArray(0) // below the room for camera and bars
     private var height = 0
     private val kept = KeptPlace()
@@ -180,14 +182,20 @@ class NamesState {
     /** Where the name at [index] starts on the page. */
     fun top(index: Int) = tops.getOrNull(index)
 
-    internal fun place(layout: PageLayout, placed: Placed, top: Int, bottom: Int, broken: Int, scroll: ScrollState) {
+    /** Another [order] is another list of names. */
+    internal fun place(layout: PageLayout, order: Any?, placed: Placed, top: Int, bottom: Int, broken: Int, scroll: ScrollState) {
         val before = tops
         val length = height
         tops = IntArray(placed.y.size) { placed.y[it] + top }
         height = top + placed.height + bottom
         this.broken = broken
         // While measuring, reading the position must not mean measuring again on every scroll
-        if (this.layout != null && this.layout != layout) Snapshot.withoutReadObservation {
+        if (this.order !== order) kept.scrolledTo(-1) // it knew a name by its number
+        this.order = order
+        val old = this.layout
+        if (old != null && (old.sort != layout.sort || old.reversed != layout.reversed)) Snapshot.withoutReadObservation {
+            scroll.dispatchRawDelta(-scroll.value.toFloat()) // no name is where it was, so the page starts over
+        } else if (old != null && old != layout) Snapshot.withoutReadObservation {
             val to = kept.after(before, tops, scroll.value)
             if (to != null) scroll.dispatchRawDelta((to - scroll.value).toFloat())
             kept.scrolledTo(scroll.value)
@@ -208,16 +216,18 @@ class NamesState {
 
 /** With [oneLine], names of a row stand on one line whatever their sizes. */
 @Composable
-private fun Names(layout: PageLayout, oneLine: Boolean, state: NamesState, scroll: ScrollState, content: @Composable () -> Unit) =
+private fun Names(
+    layout: PageLayout, oneLine: Boolean, state: NamesState, scroll: ScrollState, pinned: Int, order: Any?, content: @Composable () -> Unit,
+) =
     Layout(content) { measurables, room ->
         val gap = layout.gap.dp.roundToPx()
         val each = Constraints(maxWidth = columnWidth(room.maxWidth, layout.columns, gap))
         val names = measurables.map { it.measure(each) }
         val placed = placeNames(
-            names.map { NameBox(it.width, it.height, if (oneLine) it[FirstBaseline] else 0) }, room.maxWidth, layout.columns, layout.align, gap,
+            names.map { NameBox(it.width, it.height, if (oneLine) it[FirstBaseline] else 0) }, room.maxWidth, layout.columns, layout.align, gap, pinned,
         )
         val broken = names.count { it[FirstBaseline] != it[LastBaseline] }
-        state.place(layout, placed, layout.top.dp.roundToPx(), layout.bottom.dp.roundToPx(), broken, scroll)
+        state.place(layout, order, placed, layout.top.dp.roundToPx(), layout.bottom.dp.roundToPx(), broken, scroll)
         layout(room.maxWidth, placed.height) { names.forEachIndexed { i, name -> name.placeRelative(placed.x[i], placed.y[i]) } }
     }
 

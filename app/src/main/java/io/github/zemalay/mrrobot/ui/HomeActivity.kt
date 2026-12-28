@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalConfiguration
@@ -48,6 +49,8 @@ import io.github.zemalay.mrrobot.apps.LaunchResult
 import io.github.zemalay.mrrobot.data.AppSettings
 import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.data.Look
+import io.github.zemalay.mrrobot.data.UsageLog
+import io.github.zemalay.mrrobot.data.forgotten
 import io.github.zemalay.mrrobot.data.launched
 import io.github.zemalay.mrrobot.data.settingsFormat
 import io.github.zemalay.mrrobot.data.usageFormat
@@ -56,14 +59,22 @@ import io.github.zemalay.mrrobot.fonts.IMPORTED
 import io.github.zemalay.mrrobot.fonts.with
 import io.github.zemalay.mrrobot.fonts.withoutFont
 import io.github.zemalay.mrrobot.model.Size
+import io.github.zemalay.mrrobot.model.SortBy
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.newLook
+import io.github.zemalay.mrrobot.rules.Arranged
+import io.github.zemalay.mrrobot.rules.arrange
 import io.github.zemalay.mrrobot.rules.byUsage
 import io.github.zemalay.mrrobot.rules.changed
 import io.github.zemalay.mrrobot.rules.drawn
+import io.github.zemalay.mrrobot.rules.hide
+import io.github.zemalay.mrrobot.rules.needsRanks
 import io.github.zemalay.mrrobot.rules.over
+import io.github.zemalay.mrrobot.rules.pin
 import io.github.zemalay.mrrobot.rules.sizes
 import io.github.zemalay.mrrobot.rules.styled
+import io.github.zemalay.mrrobot.rules.swapPins
+import io.github.zemalay.mrrobot.ui.settings.AppActions
 import io.github.zemalay.mrrobot.ui.settings.FontActions
 import io.github.zemalay.mrrobot.ui.settings.Ink
 import io.github.zemalay.mrrobot.ui.settings.NameActionsPanel
@@ -101,15 +112,26 @@ class HomeActivity : ComponentActivity() {
             val settings by app.settings.state.collectAsStateWithLifecycle()
             val saved = settings ?: return@setContent
             val wanted = layers.shown(saved)
-            val used = apps.used
-            val page = page(wanted, hasNames = entries != null && (used != null || wanted.look.base.size !is Size.ByUsage)) ?: return@setContent
+            val ranks = apps.ranks
+            val used = ranks?.counted
+            val waits = wanted.look.run { base.size is Size.ByUsage || layout.sort.needsRanks(layout.reversed) }
+            val page = page(wanted, hasNames = entries != null && (ranks != null || !waits)) ?: return@setContent
             val look = page.look
+            val (sort, reversed) = look.layout.run { sort to reversed }
+            val last = remember { arrayOfNulls<Arranged>(1) }
+            val arranged = remember(entries, saved.hidden, saved.pinned, sort, reversed, ranks) {
+                val new = entries?.let { arrange(it, saved.hidden, saved.pinned, sort, reversed, ranks) }
+                if (new != last[0]) last[0] = new // otherwise the names have nothing to redraw, as after most returns
+                last[0]
+            }
+            val current = rememberUpdatedState(arranged)
             // Null until the use is known: names that grow later would move the others
             val sizes = remember(page, used) { if (page.look.base.size is Size.ByUsage) used?.let { sizes(page.look.base, page.apps, it) } else emptyMap() }
             LaunchedEffect(Unit) { tellSkipped(saved.fonts) }
             LaunchedEffect(look.colors.background, look.bars) { applyToWindow(look) }
             HomeScreen(
-                entries = entries.takeIf { sizes != null },
+                entries = arranged?.names.takeIf { sizes != null },
+                pinned = arranged?.pinned ?: 0,
                 look = look,
                 apps = page.apps,
                 fonts = page.fonts,
@@ -121,7 +143,7 @@ class HomeActivity : ComponentActivity() {
                 samples = if (layers.characters) characters else null,
                 samplesOf = layers.target,
                 onOpen = { entry, bounds -> if (layers.top == Layer.None) open(entry, bounds) else layers.close() },
-                onLongPress = { entry, bounds -> layers.open(Layer.NameActions(entry, bounds, scroll.value, topOf(entry))) },
+                onLongPress = { entry, bounds -> layers.open(Layer.NameActions(entry, bounds, scroll.value, topOf(entry, current.value))) },
                 onSetHome = { if (layers.top == Layer.None) requestHome() else layers.close() },
                 onEmpty = { layers.open(Layer.Settings()) },
                 onEmptyTap = { layers.close() },
@@ -131,21 +153,26 @@ class HomeActivity : ComponentActivity() {
             when (val layer = layers.top) {
                 Layer.None -> Unit
                 is Layer.NameActions -> NameActionsPanel(
-                    name = layer.entry.name,
+                    entry = layer.entry,
+                    pinned = layer.entry.key.encode() in saved.pinned,
+                    hidden = layer.entry.key.encode() in saved.hidden,
                     onInfo = {
                         layers.close()
                         report(layer.entry, apps.openAppInfo(layer.entry, layer.bounds))
                     },
                     onAppearance = {
                         layers.open(Layer.Settings(Section.TEXT, app = layer))
-                        bringUp(layer)
+                        bringUp(layer, arranged)
                     },
+                    onPin = { appActions.pin(layer.entry.key.encode(), it) },
+                    onHide = { appActions.hide(layer.entry.key.encode(), it) },
                     onSettings = { layers.open(Layer.Settings()) },
                 )
                 is Layer.Settings -> {
                     val phone = LocalConfiguration.current
                     val density = LocalDensity.current
                     val target = layers.target
+                    val use by app.usage.state.collectAsStateWithLifecycle()
                     val own = layer.app?.entry?.let { OwnStyle(it.key.encode(), it.name, wanted.apps[it.key.encode()]?.style.asShown(wanted.look)) }
                     val seen = if (own == null) wanted.look else wanted.look.copy(base = own.style.over(wanted.look.base))
                     SettingsPanel(
@@ -154,9 +181,9 @@ class HomeActivity : ComponentActivity() {
                         now = Situation(
                             seen, saved, newLook(phone), own, automaticWeight(phone),
                             app.fonts.ready[seen.base.drawn.font] ?: page.fonts.getValue(look.base.drawn.font), app.fonts, density,
-                            used = used.orEmpty(), sp = own?.let { sizes?.get(it.key) } ?: seen.base.drawn.sp,
+                            used = used.orEmpty(), installed = entries.orEmpty(), use = use ?: UsageLog(), sp = own?.let { sizes?.get(it.key) } ?: seen.base.drawn.sp,
                             twoLines = if (layers.characters) 0 else names.broken, // not of the letters shown instead
-                            samples = remember(entries) { entries.orEmpty().map { it.name }.distinct().take(3) },
+                            samples = remember(arranged) { arranged?.names.orEmpty().map { it.name }.distinct().take(3) },
                         ),
                         onChange = { change(target, it) }, // a field that is left as the panel closes still means this one
                         onApply = {
@@ -168,7 +195,7 @@ class HomeActivity : ComponentActivity() {
                         },
                         onResetAll = {
                             layers.dropDrafts()
-                            app.settings.edit { it.copy(look = newLook(phone), apps = emptyMap()) }
+                            app.settings.edit { it.copy(look = newLook(phone), apps = emptyMap(), pinned = emptyList()) }
                         },
                         onOffer = { accepted ->
                             app.settings.edit { it.copy(sizeOffered = true) }
@@ -179,6 +206,7 @@ class HomeActivity : ComponentActivity() {
                         },
                         onTask = { start(it, target) },
                         onFont = fontActions,
+                        onApp = appActions,
                         onPresets = { edit -> app.settings.edit { it.copy(textPresets = edit(it.textPresets)) } },
                     )
                 }
@@ -208,15 +236,16 @@ class HomeActivity : ComponentActivity() {
     }
 
     /** Scrolls a name that the panel would cover into the part of the page that stays visible. */
-    private fun bringUp(name: Layer.NameActions) {
+    private fun bringUp(name: Layer.NameActions, page: Arranged?) {
+        if (page?.names?.any { it.key == name.entry.key } != true) return // hidden meanwhile
         val height = window.decorView.height
-        val lower = topOf(name.entry) - name.top // by a draft of the layout that is no longer shown
+        val lower = topOf(name.entry, page) - name.top // by a draft of the layout that is no longer shown
         val moved = scroll.value - name.scrolled - lower
         if (name.bounds.top - moved > 0 && name.bounds.bottom - moved < height * 0.4f) return
         lifecycleScope.launch { scroll.scrollTo((name.scrolled + lower + name.bounds.top - height * 0.25f).toInt()) }
     }
 
-    private fun topOf(entry: Entry) = names.top(apps.entries.value.orEmpty().indexOfFirst { it.key == entry.key }) ?: 0
+    private fun topOf(entry: Entry, page: Arranged?) = names.top(page?.names.orEmpty().indexOfFirst { it.key == entry.key }) ?: 0
 
     private suspend fun tellSkipped(imported: List<ImportedFont>) {
         if (toldSkipped) return
@@ -276,11 +305,18 @@ class HomeActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        val order = order()
         apps.setHomeVisible(false, recreated = isChangingConfigurations)
+        if (order() != order) scroll.dispatchRawDelta(-scroll.value.toFloat()) // other names stand here now
         app.settings.flush()
         app.usage.flush()
         lifecycleScope.launch { app.fonts.passed() } // an end while out of sight is not the font's fault
         super.onStop()
+    }
+
+    /** The order of the names if it follows use, which can change with every opening. */
+    private fun order() = app.settings.state.value?.look?.layout?.run {
+        if (sort == SortBy.USE || sort == SortBy.LAST_OPENED) apps.ranks?.of(sort, reversed) else null
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -314,12 +350,21 @@ class HomeActivity : ComponentActivity() {
             Task.PICK_WALLPAPER ->
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), getString(R.string.set_wallpaper)))
             Task.FORGET_USE -> {
-                app.usage.edit { it.copy(apps = if (target != null) it.apps - target else emptyMap()) }
+                val now = System.currentTimeMillis()
+                app.usage.edit { if (target != null) it.forgotten(target, now) else UsageLog(trackingSince = now) }
                 apps.rank()
             }
         }
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(this, R.string.no_app_for_this, Toast.LENGTH_SHORT).show()
+    }
+
+    private val appActions = object : AppActions {
+        override fun hide(key: String, on: Boolean) = app.settings.edit { it.hide(key, on) }
+        override fun pin(key: String, on: Boolean) = app.settings.edit { it.pin(key, on) }
+        override fun swapPins(one: String, other: String) = app.settings.edit { it.swapPins(one, other) }
+        override fun showAll() = app.settings.edit { it.copy(hidden = emptySet()) }
+        override fun open(entry: Entry) = window.decorView.run { open(entry, Rect(0, height / 2, width, height)) }
     }
 
     private val fontActions = object : FontActions {

@@ -85,4 +85,29 @@ class PlaceNamesTest {
         assertEquals("the last column stays on the page", 84, placeNames(List(4) { name(16) }, 100, 4, Align.START, 64).x[3])
         assertTrue(columnWidth(1, 4, 64) >= 1)
     }
+
+    @Test
+    fun `the names after the pinned ones start a new row`() {
+        val names = List(5) { name(20) }
+        fun rows(columns: Int, pinned: Int) = placeNames(names, 100, columns, Align.START, 10, pinned).y.map { it / 48 }
+        assertEquals(listOf(0, 0, 1, 1, 1), rows(columns = 0, pinned = 2))
+        assertEquals(listOf(0, 1, 2, 3, 4), rows(columns = 1, pinned = 2))
+        assertEquals(listOf(0, 0, 1, 2, 2), rows(columns = 2, pinned = 3))
+        assertEquals(listOf(0, 0, 0, 1, 1), rows(columns = 3, pinned = 3))
+        assertEquals(listOf(0, 1, 1, 1, 1), rows(columns = 4, pinned = 1))
+        for (columns in 0..4) {
+            assertEquals("none or all pinned", rows(columns, 0), rows(columns, 5))
+            assertEquals(placeNames(names, 100, columns, Align.START, 10).y.toList(), placeNames(names, 100, columns, Align.START, 10, 0).y.toList())
+        }
+    }
+
+    @Test
+    fun `pinned rows are aligned like the others and their last line is not spread`() {
+        val names = List(4) { name(20) }
+        fun x(align: Align, columns: Int = 0) = placeNames(names, 100, columns, align, 10, pinned = 2).x.toList()
+        assertEquals(listOf(50, 80, 50, 80), x(Align.END))
+        assertEquals(listOf(25, 55, 25, 55), x(Align.CENTER))
+        assertEquals(listOf(0, 30, 0, 30), x(Align.SPREAD))
+        assertEquals(listOf(25, 80, 25, 80), x(Align.END, columns = 2))
+    }
 }

@@ -21,6 +21,8 @@ data class Settings(
     val apps: Map<String, AppSettings> = emptyMap(), // by EntryKey.encode(); stays when an app is removed
     val sizeOffered: Boolean = false, // dynamic size is proposed only once
     val favorites: Set<String> = emptySet(), // fonts, by the id a style uses
+    val hidden: Set<String> = emptySet(), // apps, by EntryKey.encode(); these two also stay when an app is removed
+    val pinned: List<String> = emptyList(), // in their order on the page
 )
 
 /** What one app has of its own. A gap in its [style] follows the page. */
@@ -115,6 +117,7 @@ private fun textIntoBase(old: JsonObject): JsonObject {
 }
 
 fun Settings.valid() = copy(
+    pinned = pinned.distinct(),
     favorites = favorites.filterTo(LinkedHashSet()) { it.isThere(fonts) },
     look = look.copy(base = look.base.valid(fonts), layout = look.layout.valid()),
     textPresets = textPresets.distinctBy { it.id }.map { it.copy(style = it.style.valid(fonts)) },

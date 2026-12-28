@@ -5,9 +5,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zemalay.mrrobot.R
+import io.github.zemalay.mrrobot.apps.Entry
 import io.github.zemalay.mrrobot.data.Limits
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.Settings
+import io.github.zemalay.mrrobot.data.UsageLog
+import io.github.zemalay.mrrobot.data.anyOpened
+import io.github.zemalay.mrrobot.data.opened
 import io.github.zemalay.mrrobot.fonts.Weights
 import io.github.zemalay.mrrobot.fonts.builtInFonts
 import io.github.zemalay.mrrobot.model.Align
@@ -16,6 +20,7 @@ import io.github.zemalay.mrrobot.model.LetterCase
 import io.github.zemalay.mrrobot.model.PageLayout
 import io.github.zemalay.mrrobot.model.Shadow
 import io.github.zemalay.mrrobot.model.Size
+import io.github.zemalay.mrrobot.model.SortBy
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.model.Tint
 import io.github.zemalay.mrrobot.rules.Drawn
@@ -30,7 +35,7 @@ import kotlin.math.roundToInt
 /** With [drafted], changes are tried out first and then applied. */
 enum class Section(@StringRes val title: Int, val drafted: Boolean = false) {
     TEXT(R.string.section_text, drafted = true), COLORS(R.string.section_colors),
-    LAYOUT(R.string.section_layout, drafted = true), BARS(R.string.section_bars)
+    LAYOUT(R.string.section_layout, drafted = true), APPS(R.string.section_apps), BARS(R.string.section_bars)
 }
 
 /** A value of a [Style] that an app can have of its own. Several settings can belong to one part. */
@@ -54,7 +59,8 @@ class Situation(
     val app: OwnStyle?, // then [look] is that of its name
     val automatic: Int, // the weight when none is set
     val font: LoadedFont, val fonts: Fonts, val density: Density, val samples: List<String>,
-    val used: List<String>, // keys, most used first
+    val used: List<String>, // keys, most used first, without hidden ones
+    val installed: List<Entry>, val use: UsageLog, // A to Z, hidden ones too
     val sp: Float, // the size of the app's name, or of the names that do not grow
     val twoLines: Int, // names on the page that need them
 ) {
@@ -85,6 +91,8 @@ sealed interface Control {
     /** With [sure], a second tap is needed. */
     class Action(val task: Task, @StringRes val sure: Int? = null) : Control
     data object Preset : Control
+    data object Pinned : Control
+    data object Hidden : Control
 }
 
 /** Null for what has no value of its own to reset. */
@@ -95,7 +103,7 @@ val Control.prop: Prop<*>?
         is Control.Slider -> prop
         is Control.ColorValue -> prop
         is Control.FontId -> prop
-        is Control.Action, Control.Preset -> null
+        is Control.Action, Control.Preset, Control.Pinned, Control.Hidden -> null
     }
 
 class Setting(
@@ -190,7 +198,7 @@ val allSettings: List<Setting> = listOf(
     ),
     Setting(
         Section.TEXT, R.string.set_forget, Control.Action(Task.FORGET_USE, R.string.set_forget_sure),
-        forApp = false, shown = { it.used.isNotEmpty() }, // counted also while sizes do not follow it
+        forApp = false, shown = { it.use.anyOpened() }, // counted also while sizes do not follow it
     ),
     Setting(
         Section.TEXT, R.string.set_no_usage,
@@ -199,7 +207,7 @@ val allSettings: List<Setting> = listOf(
     ),
     Setting(
         Section.TEXT, R.string.set_forget_app, Control.Action(Task.FORGET_USE, R.string.set_forget_app_sure),
-        forApp = true, shown = { it.app?.key in it.used },
+        forApp = true, shown = { now -> now.app?.let { now.use.opened(it.key) } == true },
     ),
     Setting(
         Section.TEXT, R.string.set_own_color,
@@ -305,6 +313,21 @@ val allSettings: List<Setting> = listOf(
         Control.Slider(place({ rowHeight }) { copy(rowHeight = it) }, 1f, R.string.unit_dp) { 32f..96f },
         R.string.set_row_height_about, note = { R.string.set_row_height_low.takeIf { _ -> it.look.layout.rowHeight < 48f } },
     ),
+    Setting(
+        Section.LAYOUT, R.string.set_sort,
+        Control.Choice(place({ sort }) { copy(sort = it) }) { sortNames.map { (sort, name) -> Option(sort, name) } },
+        note = {
+            when {
+                it.look.layout.sort != SortBy.USE && it.look.layout.sort != SortBy.LAST_OPENED -> null
+                if (it.look.layout.sort == SortBy.USE) it.used.isEmpty() else !it.use.anyOpened() -> R.string.set_sort_empty
+                else -> R.string.set_sort_moves
+            }
+        },
+    ),
+    Setting(
+        Section.LAYOUT, R.string.set_reversed, Control.Toggle(place({ reversed }) { copy(reversed = it) }),
+        note = { R.string.set_reversed_rest.takeIf { _ -> it.look.layout.run { reversed && (sort == SortBy.USE || sort == SortBy.LAST_OPENED) } } },
+    ),
     Setting(Section.LAYOUT, R.string.set_left, Control.Slider(place({ left }) { copy(left = it) }, 1f, R.string.unit_dp) { 0f..120f }, more = true),
     Setting(Section.LAYOUT, R.string.set_right, Control.Slider(place({ right }) { copy(right = it) }, 1f, R.string.unit_dp) { 0f..120f }, more = true),
     Setting(
@@ -312,6 +335,8 @@ val allSettings: List<Setting> = listOf(
         R.string.set_top_about, more = true,
     ),
     Setting(Section.LAYOUT, R.string.set_bottom, Control.Slider(place({ bottom }) { copy(bottom = it) }, 4f, R.string.unit_dp) { 0f..200f }, more = true),
+    Setting(Section.APPS, R.string.set_pinned, Control.Pinned, forApp = false),
+    Setting(Section.APPS, R.string.set_hidden, Control.Hidden, forApp = false),
     Setting(
         Section.BARS, R.string.set_hide_status,
         Control.Toggle(Prop(null, { it.bars.hideStatus }, { look, value -> look.copy(bars = look.bars.copy(hideStatus = value)) })),
@@ -352,6 +377,11 @@ val caseNames = mapOf(
 val alignNames = mapOf(
     Align.START to R.string.align_left, Align.CENTER to R.string.align_center,
     Align.END to R.string.align_right, Align.SPREAD to R.string.align_spread,
+)
+
+val sortNames = mapOf(
+    SortBy.NAME to R.string.sort_name, SortBy.USE to R.string.sort_use,
+    SortBy.LAST_OPENED to R.string.sort_opened, SortBy.INSTALLED to R.string.sort_installed,
 )
 
 private val weightNames = mapOf(
