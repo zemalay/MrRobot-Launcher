@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -92,6 +93,7 @@ fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) = BoxWithC
 ) {
     val full = constraints.maxHeight
     val limit = maxOf(maxHeight * 0.55f, 320.dp)
+    val statusBar = WindowInsets.statusBars
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier
@@ -100,7 +102,7 @@ fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) = BoxWithC
                     // Above a keyboard, leave some of the page visible to see what a typed value does
                     val most = if (room.maxHeight == full) limit.roundToPx()
                     else maxOf((room.maxHeight * 0.65f).toInt(), 200.dp.roundToPx())
-                    val placed = content.measure(room.copy(minHeight = 0, maxHeight = minOf(most, room.maxHeight)))
+                    val placed = content.measure(room.copy(minHeight = 0, maxHeight = minOf(most, room.maxHeight - statusBar.getTop(this))))
                     layout(placed.width, placed.height) { placed.place(0, 0) }
                 }
                 .background(Ink.background)

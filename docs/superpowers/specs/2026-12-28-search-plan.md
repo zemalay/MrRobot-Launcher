@@ -15,9 +15,17 @@ Status: **approved by Geovannio on 2026-12-28, with S1 to S7 as recommended.**
 
 **Results on the phone:** three kinds of page are pixel-identical to 0.12.0. Cold start, measured in turns: 407 ms with 0.12.0, 415 ms with 0.13.0. Scrolling 200 names: 95% of frames almost 7 ms ahead of time. APK 5,370,558 bytes, no new permission. 144 unit tests pass.
 
-**One limit was missed:** 95% of frames on time while opening and typing. Android's own frame counter shows one or two late frames when the search opens and two when it closes, about 50 ms each time, and almost none while typing. The benchmark counts more (P95 17 to 22 ms late), because it reads the screen like a screen reader and makes the app describe all names again. Preparing the names beforehand, reusing the result list and sparing the page a second look brought nothing measurable; only the first was kept.
+**The limit of 95% of frames on time while opening and typing** is met without a screen reader: 96.9% of 384 frames, and 95.4% while closing (measured with 0.13.1). It is missed in the benchmark (P95 17 to 22 ms late), which reads the screen like a screen reader and makes the app describe all names again. Preparing the names beforehand, reusing the result list and sparing the page a second look brought nothing measurable; only the first was kept.
 
-**Not checked:** rotation, the phone held sideways, large text, TalkBack, an app that fails to open, Android 8 to 15.
+**Where the late frames come from:** a system trace shows two causes.
+- The 50 ms reported for 0.13.0 were Android's graphics driver compiling a drawing program (22 to 30 ms). It keeps the result only if the app still draws a few seconds later. The measurement restarted the app before that, so it paid each time; in daily use it is rare.
+- What remains is about one late frame when a panel opens, 20 to 40 ms: some 14 ms of work to build it, then up to 10 ms to ask for the keyboard. The work is spread over many small steps, the largest of the app's own below 1 ms. Keeping a panel ready out of sight would avoid part of it, but cost memory and a slower start, so it stays.
+
+**Seen on the way:** holding a finger on a name draws all names again to mark it, which takes 7 to 18 ms with 200 names.
+
+**Checked with 0.13.1:** the largest text size, rotation with typed text, the phone held sideways and TalkBack. Two flaws were found and fixed: held sideways, a long list of results ran under the clock; and TalkBack began with the result farthest from the field. It now begins at the field and goes on with the best result.
+
+**Not checked:** an app that fails to open, Android 8 to 15.
 
 **Known:** `1.000*3` is 3, because a point is a decimal point, also for those who use it for thousands.
 
@@ -133,7 +141,7 @@ fun sum(typed: String): String?                                  // null when it
 
 **3. Check and measure**
 - [x] Fresh review and fixes
-- [x] On the phone, in the test app: back with the keyboard open, fast typing, 200 names (rotation and an app that can't be opened: see "Not checked")
+- [x] On the phone, in the test app: back with the keyboard open, fast typing, 200 names (an app that can't be opened: see "Not checked")
 - [x] Benchmark for opening the search and typing; page pictures compared with 0.12.0
 - [x] README and this document
 - Done when 95% of frames are on time while opening and typing, the cold start is at most 500 ms, the APK at most 5.5 MB (now 5.35), and no permission is added

@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,7 +76,10 @@ fun PromptPanel(
                         if (key.key == Key.Back && key.type == KeyEventType.KeyUp) onBack()
                         key.key == Key.Back
                     }
-                    .semantics { contentDescription = label },
+                    .semantics {
+                        contentDescription = label
+                        traversalIndex = -1f // a screen reader starts here and goes on with the best result, upwards
+                    },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = Ink.text,
                 cursorBrush = SolidColor(Ink.red),
@@ -91,7 +95,7 @@ fun PromptPanel(
 private fun ColumnScope.Results(
     results: List<Result>, byEnter: Result?, state: LazyListState, onChoose: (Result, Rect) -> Unit, onMenu: (Result.App, Rect) -> Unit,
 ) = LazyColumn(Modifier.weight(1f, fill = false), state, reverseLayout = true) {
-    itemsIndexed(results, { _, result -> if (result is Result.App) result.entry.key.encode() else "other" }) { _, result ->
+    itemsIndexed(results, { _, result -> if (result is Result.App) result.entry.key.encode() else "other" }) { i, result ->
         val text = when (result) {
             is Result.App -> result.entry.shown
             is Result.Sum -> "= ${result.value}"
@@ -116,6 +120,7 @@ private fun ColumnScope.Results(
                 )
                 .semantics {
                     contentDescription = said
+                    traversalIndex = i.toFloat()
                     if (result == byEnter) stateDescription = enter
                 }
                 .then(if (result is Result.App && result.entry.paused) Modifier.alpha(0.4f) else Modifier)

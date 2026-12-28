@@ -19,7 +19,9 @@ This is part of phase 3 of the [approved preferences proposal](2026-12-28-advanc
 
 **Results on the phone:** six kinds of page without the new settings are pixel-identical to 0.11.1. Cold start, measured in turns: 306 and 308 ms with 0.11.1, 315 and 314 ms with 0.12.0, 306 ms sorted by use with pins. Scrolling 200 names: 95% of frames more than 8 ms ahead of time. APK 5,351,718 bytes, no new permission. Installing an app while the page is visible moves nothing.
 
-**Not checked:** returning home by measurement (it needs the measuring build as home app), the menu and the lists at the largest text size, on a phone held sideways, and with TalkBack.
+**Checked later, with 0.13.1:** the menu and the lists at the largest text size, on a phone held sideways, and with TalkBack.
+
+**Not checked:** returning home by measurement (it needs the measuring build as home app).
 
 ## Decisions
 
