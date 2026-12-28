@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.zemalay.mrrobot"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.11.0"
+        versionCode = 12
+        versionName = "0.11.1"
         // Benchmarks raise this to test a full page; 0 shows only real apps
         buildConfigField("int", "PAD_ENTRIES", "0")
     }
@@ -61,8 +61,6 @@ androidComponents {
     onVariants { variant ->
         if (variant.buildType in setOf("benchmarkRelease", "nonMinifiedRelease")) {
             variant.applicationId = "io.github.zemalay.mrrobot.bench"
-        }
-        if (variant.buildType == "benchmarkRelease") {
             variant.buildConfigFields?.put("PAD_ENTRIES", BuildConfigField("int", "200", null))
         }
     }

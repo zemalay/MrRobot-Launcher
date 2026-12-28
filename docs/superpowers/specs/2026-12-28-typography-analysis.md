@@ -57,6 +57,19 @@ Status: **approved by Geovannio on 2026-12-28, with T1 to T8 as recommended.**
 
 It builds on the [approved preferences proposal](2026-12-28-advanced-preferences-analysis.md) (called "the proposal" below) and on version 0.2.0. Where this request and the proposal disagree, section 1 lists the decision.
 
+**Step 7 was done on 2026-12-28 as version 0.11.1**, after layout and the font library:
+
+- **Profile:** made again with a start as installed, a start with everything set up, and the use of the settings. The old one was from 0.3.0. Only the starts now decide the order of code in the APK.
+- **Effect:** none that can be measured. Median cold start, old and new in turns: 348 and 334 ms against 338 and 345 ms; heaviest page 374 and 382 ms against 395 and 380 ms. Scrolling and sliders are equal, too.
+- **Limits:** all six starts are between 344 and 395 ms (limit 500). Scrolling 200 names is on time in more than 95% of frames, also on the heaviest page.
+- **Sliders are not smooth with 200 names:** a step takes 35 ms for text size and 13 ms for spacing (median), where 60 frames per second allow 16.
+- **Open settings draw nothing** while nobody touches them (0 frames in 4 seconds).
+- **Returning home and scrolling:** more than 99% of frames on time, with the measured build as the home app.
+- **Largest text (200%):** nothing is cut off or overlaps, and every setting can be reached. A color's name and value wrap badly when they do not fit on one line.
+- **Rotation:** the page, an open panel and a draft that is not applied survive it. A scrolled page starts at the top again.
+- **TalkBack:** names, the app menu, settings, a choice, a slider and "apply" work with its gestures, and focus moves into a panel that opens. What it says was not checked.
+- **Still open:** Android 8, which needs an emulator image.
+
 ## 1. Summary and decisions
 
 **Findings**

@@ -26,7 +26,7 @@ class HomeBenchmark {
 
     /** Budget: median timeToFullDisplayMs <= 500. Needs another app as the default home. */
     @Test
-    fun coldStart() = coldStart("""{"version": 2}""")
+    fun coldStart() = coldStart(PLAIN)
 
     /** The same budget with a bundled font and the other settings of Red Shell. */
     @Test
@@ -43,13 +43,7 @@ class HomeBenchmark {
 
     /** The largest bundled font, at a weight that has to be worked out from its file, with every effect. */
     @Test
-    fun coldStartHeavy() = coldStart(
-        """{"version": 2, "look": {"base": {
-            "font": "builtin:inter", "weight": 537, "size": {"type": "fixed", "sp": 22}, "letterSpacing": 0.03,
-            "letterCase": "TITLE", "lineHeight": 1.35, "slanted": true, "underline": true,
-            "shadow": {"on": true, "color": "#FFFF0033", "blur": 8}
-        }}}""",
-    )
+    fun coldStartHeavy() = coldStart(HEAVY)
 
     /** The page and four apps, each in a font of its own. All five are read, whether or not the apps are installed. */
     @Test
@@ -116,7 +110,38 @@ class HomeBenchmark {
         waitForNames() // otherwise the trace ends before the page is fully drawn
     }
 
-    /** Budget: P95 frameOverrunMs <= 0. Needs the measured build as the default home. */
+    /** Budget for scrolling: P95 frameOverrunMs <= 0. */
+    @Test
+    fun scroll() = frames(PLAIN) { scrollDownAndUp() }
+
+    @Test
+    fun scrollHeavy() = frames(HEAVY) { scrollDownAndUp() }
+
+    /** No budget. Every name is measured and placed again at each step. */
+    @Test
+    fun dragTextSize() = frames(PLAIN, { openSettings(); openSection("text") }) { dragSlider("text size") }
+
+    /** No budget. Every name is only placed again. */
+    @Test
+    fun dragGap() = frames(PLAIN, { openSettings(); openSection("layout") }) { dragSlider("space between names") }
+
+    private fun frames(settings: String, before: MacrobenchmarkScope.() -> Unit = {}, use: MacrobenchmarkScope.() -> Unit) =
+        rule.measureRepeated(
+            packageName = targetAppId,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = compiled,
+            iterations = 5,
+            setupBlock = {
+                killProcess() // a draft of the last round must not stay
+                openLauncher(settings)
+                waitForNames()
+                before()
+                Thread.sleep(1_000)
+            },
+            measureBlock = use,
+        )
+
+    /** The same budget. Needs the measured build as the default home. */
     @Test
     fun returnAndScroll() = rule.measureRepeated(
         packageName = targetAppId,
@@ -136,3 +161,9 @@ class HomeBenchmark {
         scrollDownAndUp()
     }
 }
+
+private const val HEAVY = """{"version": 2, "look": {"base": {
+    "font": "builtin:inter", "weight": 537, "size": {"type": "fixed", "sp": 22}, "letterSpacing": 0.03,
+    "letterCase": "TITLE", "lineHeight": 1.35, "slanted": true, "underline": true,
+    "shadow": {"on": true, "color": "#FFFF0033", "blur": 8}
+}}}"""

@@ -10,7 +10,7 @@ Status: **approved by Geovannio on 2026-12-28, with L1 to L6 as recommended.**
 | Space between names up to 64 dp | The same, but in columns the gaps never take more than half of the width | The same reason |
 | One baseline per row | On a flowing page without own sizes, a name of two lines is placed as before | That page must not change |
 | The first visible name stays in view | It stays with the same name until you scroll by hand | Dragging a slider would otherwise move the page bit by bit |
-| Rotation is checked on the phone | Not checked | It needs a change to the phone's settings |
+| Rotation is checked on the phone | Checked later, with 0.11.1 | It needed a change to the phone's settings |
 
 A long single word breaks in the middle when its column is too narrow, such as "Authenticat-or" in three columns.
 
@@ -105,7 +105,7 @@ data class Layout(
 **3. Check and measure**
 - [ ] Fresh review and fixes
 - [ ] On the phone: every mode with long names, dynamic size, own app styles, the "Aa" samples and both bars hidden
-- [ ] Rotation, and a cold start with two columns added to the benchmark
+- [x] Rotation, and a cold start with two columns added to the benchmark
 - [ ] README and this document
 - Done when cold start is at most 500 ms, the APK at most 5 MB, no permission is added, and existing settings are unchanged
 

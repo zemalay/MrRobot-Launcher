@@ -24,11 +24,11 @@ Every change shows at once on your own page and can be reset. Text changes are k
 | Promise | Limit | Measured |
 |---|---|---|
 | Release APK | 5.5 MB | 5.3 MB |
-| Cold start to app names on screen, median | 500 ms | 418 ms |
+| Cold start to app names on screen, median | 500 ms | 345 ms |
 | Returning home and scrolling, frames on time | 95% | More than 95% |
 | Internet permission | None | None |
 
-Measured on a Galaxy A55 (Android 17) with 200 names on the page: size on 2026-12-28 with version 0.11.0, cold start on the same day with version 0.8.0, scrolling on 2026-12-27 with version 0.1.0. With the largest built-in font and slant, underline and shadow on every name, the cold start is 453 ms; with five fonts, one for the page and four for single apps, it is 366 ms; with dynamic size and every app in use, it is 367 ms; with two columns, it is 338 ms. The same version varies by up to 150 ms with what else the phone is doing. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
+Measured on a Galaxy A55 (Android 17) with 200 names on the page: on 2026-12-28 with version 0.11.1. With the largest built-in font and slant, underline and shadow on every name, the cold start is 395 ms; with five fonts, one for the page and four for single apps, it is 359 ms; with dynamic size and every app in use, it is 354 ms; with two columns, it is 344 ms. There is no limit for dragging a slider in the settings: every step draws all 200 names again, which takes about 35 ms for text size and 13 ms for spacing. The same version varies by up to 150 ms with what else the phone is doing. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
 
 `scripts/check-apk.sh` checks size and permissions on every CI build.
 
@@ -42,7 +42,7 @@ Needs JDK 17 and the Android SDK.
 
 Release builds are signed when these Gradle properties are set, for example in `~/.gradle/gradle.properties`: `MRROBOT_STORE_FILE`, `MRROBOT_STORE_PASSWORD`, `MRROBOT_KEY_ALIAS`, `MRROBOT_KEY_PASSWORD`. Otherwise they are unsigned.
 
-With an unlocked phone connected (Android 13 or newer, with enough apps to fill more than one screen), this regenerates the startup profile:
+With an unlocked phone connected (Android 13 or newer), this regenerates the startup profile:
 
 ```bash
 ./gradlew :app:generateReleaseBaselineProfile
