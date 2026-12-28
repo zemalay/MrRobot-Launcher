@@ -25,6 +25,8 @@ Long press an empty spot, or a name and then "launcher settings". You can change
 - **Text:** 38 built-in fonts, the phone's own or font files of yours, with search, filters and favorites; weight, size, letter spacing, line height, letter case, slanted, underline, strikethrough, ligatures and shadow
 - **Single apps:** long press a name and then "appearance" to give that app its own font, weight, size, color and more. What you do not change follows the text settings, also when those change later
 - **Layout:** names flow as before, or stand in 1 to 4 columns, to the left, right or in the center. Space between names, row height and all four edges can be set, and tried out before you apply them
+- **Your own names:** hold a name and tap "rename". The app moves to its new place from A to Z, and the search finds it by both names. An app and its second copy are named separately
+- **Uninstall:** in the same menu. Android asks first, every time. System apps have no such line
 - **Hidden apps:** hold a name and tap "hide", or mark many at once in a list that also shows what you never opened from here. Hidden apps still run and notify you, and can be opened from that list or the search; it is not a lock
 - **Pinned apps:** keep the names you need most on rows of their own at the top, in the order you like
 - **Sorting:** by name, most used, last opened or newest, also reversed. The order changes only while the home screen is out of sight
@@ -41,11 +43,12 @@ Every change shows at once on your own page and can be reset. Text changes are k
 | Promise | Limit | Measured |
 |---|---|---|
 | Release APK | 5.5 MB | 5.4 MB |
-| Cold start to app names on screen, median | 500 ms | 415 ms |
+| Cold start to app names on screen, median | 500 ms | 364 and 399 ms |
 | Returning home and scrolling, frames on time | 95% | More than 95% |
 | Internet permission | None | None |
+| Android permissions | Only those listed in `scripts/check-apk.sh` | One: asking Android to uninstall an app |
 
-Measured on a Galaxy A55 (Android 17) with 200 names on the page, on 2026-12-28 with version 0.13.0. Version 0.12.0 took 407 ms in the same session and 315 ms earlier that day; with pinned names and the rest sorted by use, it took 306 ms then. While the search opens and takes three letters, 97% of frames are on time; it opens with about one late frame of 20 to 40 ms. Measured with version 0.11.1, whose plain page took 345 ms that day: returning home, and the following starts. With the largest built-in font and slant, underline and shadow on every name, the cold start is 395 ms; with five fonts, one for the page and four for single apps, it is 359 ms; with dynamic size and every app in use, it is 354 ms; with two columns, it is 344 ms. There is no limit for dragging a slider in the settings: every step draws all 200 names again, which takes about 35 ms for text size and 13 ms for spacing. The same version varies by up to 150 ms with what else the phone is doing. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
+Measured on a Galaxy A55 (Android 17) with 200 names on the page, on 2026-12-28 with version 0.14.0, in two rounds. Version 0.13.1 took 412 and 403 ms in the same session. Version 0.12.0 took 315 ms earlier that day; with pinned names and the rest sorted by use, it took 306 ms then. While the search opens and takes three letters, 97% of frames are on time; it opens with about one late frame of 20 to 40 ms. Measured with version 0.11.1, whose plain page took 345 ms that day: returning home, and the following starts. With the largest built-in font and slant, underline and shadow on every name, the cold start is 395 ms; with five fonts, one for the page and four for single apps, it is 359 ms; with dynamic size and every app in use, it is 354 ms; with two columns, it is 344 ms. There is no limit for dragging a slider in the settings: every step draws all 200 names again, which takes about 35 ms for text size and 13 ms for spacing. The same version varies by up to 150 ms with what else the phone is doing. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
 
 `scripts/check-apk.sh` checks size and permissions on every CI build.
 

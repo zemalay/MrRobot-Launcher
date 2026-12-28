@@ -397,7 +397,7 @@ private fun EntryName(
     val locale = LocalConfiguration.current.locales[0]
     val name = remember(entry.name, letterCase, locale) { letterCase.apply(entry.name, locale) }
     Name(
-        text = if (entry.mainProfile) name else "$name²",
+        text = if (entry.mainProfile || entry.renamed) name else "$name²",
         style = style,
         cell = cell,
         modifier = if (entry.paused) Modifier.alpha(0.4f) else Modifier,

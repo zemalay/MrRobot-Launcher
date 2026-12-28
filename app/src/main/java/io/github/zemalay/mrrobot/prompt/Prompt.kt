@@ -33,10 +33,17 @@ class AppIndex(val apps: List<Entry>) {
 
 private class Name(val entry: Entry) {
     val key = entry.key.encode()
-    private val text = plain(entry.name)
-    private val words = text.indices.filter { text[it].isLetterOrDigit() && (it == 0 || !text[it - 1].isLetterOrDigit()) }
+    private val shown = Words(entry.name)
+    private val original = if (entry.renamed) Words(entry.original) else null
 
     /** How well it fits, 0 is best. Null when it does not. */
+    fun group(wanted: String) = shown.group(wanted) ?: original?.group(wanted)?.plus(4)
+}
+
+private class Words(name: String) {
+    private val text = plain(name)
+    private val words = text.indices.filter { text[it].isLetterOrDigit() && (it == 0 || !text[it - 1].isLetterOrDigit()) }
+
     fun group(wanted: String): Int? = when {
         text.startsWith(wanted) -> 0
         words.any { text.startsWith(wanted, it) } -> 1

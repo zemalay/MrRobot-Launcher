@@ -17,8 +17,12 @@ if [ "$size" -gt "$max" ]; then
     echo "FAIL: APK is over the size limit"
     status=1
 fi
-if grep -qE "android\.permission\.(INTERNET|QUERY_ALL_PACKAGES)'" <<< "$permissions"; then
-    echo "FAIL: forbidden permission"
+# Every permission is a decision of its own, so only these may be asked for
+allowed="android\.permission\.REQUEST_DELETE_PACKAGES|io\.github\.zemalay\.mrrobot(\.[a-z]+)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+extra="$(grep '^uses-permission' <<< "$permissions" | grep -vE "name='($allowed)'" || true)"
+if [ -n "$extra" ]; then
+    echo "FAIL: permission that is not on the list"
+    echo "$extra"
     status=1
 fi
 exit $status

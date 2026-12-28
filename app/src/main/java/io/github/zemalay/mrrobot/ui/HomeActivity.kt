@@ -80,6 +80,7 @@ import io.github.zemalay.mrrobot.rules.hide
 import io.github.zemalay.mrrobot.rules.needsRanks
 import io.github.zemalay.mrrobot.rules.over
 import io.github.zemalay.mrrobot.rules.pin
+import io.github.zemalay.mrrobot.rules.rename
 import io.github.zemalay.mrrobot.rules.sizes
 import io.github.zemalay.mrrobot.rules.styled
 import io.github.zemalay.mrrobot.rules.swapPins
@@ -88,6 +89,7 @@ import io.github.zemalay.mrrobot.ui.settings.FontActions
 import io.github.zemalay.mrrobot.ui.settings.Ink
 import io.github.zemalay.mrrobot.ui.settings.NameActionsPanel
 import io.github.zemalay.mrrobot.ui.settings.OwnStyle
+import io.github.zemalay.mrrobot.ui.settings.RenamePanel
 import io.github.zemalay.mrrobot.ui.settings.Section
 import io.github.zemalay.mrrobot.ui.settings.SettingsPanel
 import io.github.zemalay.mrrobot.ui.settings.Situation
@@ -105,6 +107,7 @@ class HomeActivity : ComponentActivity() {
     private val scroll = ScrollState(0)
     private val names = NamesState()
     private var isHome by mutableStateOf(true)
+    private var follow by mutableStateOf<Layer.NameActions?>(null) // the app whose name has just moved
     private val askForHome = registerForActivityResult(StartActivityForResult()) { isHome = checkIsHome() }
 
     private val pickFont = registerForActivityResult(OpenDocument()) { it?.let(::readFont) }
@@ -168,6 +171,13 @@ class HomeActivity : ComponentActivity() {
                 app.fonts.load(PANEL_FONT, emptyList())
                 index = withContext(Dispatchers.Default) { AppIndex(entries.orEmpty()) }
             }
+            follow?.let { name ->
+                LaunchedEffect(name) {
+                    repeat(2) { withFrameNanos {} } // the page has to place its names first
+                    bringUp(name, current.value)
+                    follow = null
+                }
+            }
             if (layers.top == Layer.None) return@setContent
             Ink.font = panelFont() ?: return@setContent
             when (val layer = layers.top) {
@@ -193,6 +203,7 @@ class HomeActivity : ComponentActivity() {
                         layers.close()
                         report(layer.entry, apps.openAppInfo(layer.entry, layer.bounds))
                     },
+                    onRename = { layers.top = Layer.Rename(layer) },
                     onAppearance = {
                         layers.open(Layer.Settings(Section.TEXT, app = layer))
                         bringUp(layer, arranged)
@@ -200,7 +211,12 @@ class HomeActivity : ComponentActivity() {
                     onPin = { appActions.pin(layer.entry.key.encode(), it) },
                     onHide = { appActions.hide(layer.entry.key.encode(), it) },
                     onSettings = { layers.open(Layer.Settings()) },
+                    onUninstall = remember(layer.entry.key) { apps.uninstall(layer.entry) }?.let { { uninstall(it) } },
                 )
+                is Layer.Rename -> {
+                    RenamePanel(layer.menu.entry, onSave = { rename(layer.menu, it) }, onBack = layers::back)
+                    CloseBeforeKeyboard()
+                }
                 is Layer.Settings -> {
                     val phone = LocalConfiguration.current
                     val density = LocalDensity.current
@@ -394,6 +410,24 @@ class HomeActivity : ComponentActivity() {
         app.settings.edit { it.copy(look = edit(it.look).copy(base = it.look.base, layout = it.look.layout)) }
     }
 
+    private fun rename(menu: Layer.NameActions, typed: String) {
+        app.settings.edit { it.rename(menu.entry, typed) }
+        apps.rename()
+        val entry = apps.entries.value?.find { it.key == menu.entry.key } ?: menu.entry
+        layers.top = menu.copy(entry = entry)
+        if (entry.name != menu.entry.name) follow = menu.copy(entry = entry, top = null)
+    }
+
+    /** Android asks before it removes anything. */
+    private fun uninstall(request: Intent) {
+        layers.close()
+        try {
+            startActivity(request)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.no_app_for_this, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     /** [target] is the app whose settings are open. */
     private fun start(task: Task, target: String?) = try {
         when (task) {
@@ -403,6 +437,10 @@ class HomeActivity : ComponentActivity() {
                 val now = System.currentTimeMillis()
                 app.usage.edit { if (target != null) it.forgotten(target, now) else UsageLog(trackingSince = now) }
                 apps.rank()
+            }
+            Task.ORIGINAL_NAMES -> {
+                app.settings.edit { it.copy(names = emptyMap()) }
+                apps.rename()
             }
         }
     } catch (_: ActivityNotFoundException) {

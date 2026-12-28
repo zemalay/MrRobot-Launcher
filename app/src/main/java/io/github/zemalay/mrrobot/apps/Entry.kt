@@ -18,10 +18,13 @@ sealed interface EntryKey {
 
 data class Entry(
     val key: EntryKey,
-    val name: String,
+    val name: String, // the user's own, if there is one
     val mainProfile: Boolean,
     val paused: Boolean,
     val installedAt: Long,
-)
+    val original: String = name,
+) {
+    val renamed get() = name != original
+}
 
 enum class LaunchResult { OPENED, PROFILE_REQUESTED, PROFILE_UNAVAILABLE, FAILED }

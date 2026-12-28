@@ -65,6 +65,14 @@ class AppIndexTest {
     }
 
     @Test
+    fun `a renamed app is found by both names, after those that are called so`() {
+        val renamed = app("GitHub").copy(name = "code")
+        val apps = AppIndex(listOf(app("Big Git"), renamed, app("Codex")))
+        assertEquals(listOf("code", "Codex"), apps.names("cod"))
+        assertEquals(listOf("Big Git", "code"), apps.names("git", used = listOf(key("GitHub"))))
+    }
+
+    @Test
     fun `accents alone find nothing`() {
         assertEquals(emptyList<String>(), index.names("\u0301", used = listOf(key("Files"))))
         assertEquals(emptyList<String>(), index.names("\u0301 \u0301", used = listOf(key("Files"))))

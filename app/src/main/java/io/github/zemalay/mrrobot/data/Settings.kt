@@ -7,6 +7,7 @@ import io.github.zemalay.mrrobot.model.Shadow
 import io.github.zemalay.mrrobot.model.Size
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.model.Tint
+import io.github.zemalay.mrrobot.rules.ownName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -23,6 +24,7 @@ data class Settings(
     val favorites: Set<String> = emptySet(), // fonts, by the id a style uses
     val hidden: Set<String> = emptySet(), // apps, by EntryKey.encode(); these two also stay when an app is removed
     val pinned: List<String> = emptyList(), // in their order on the page
+    val names: Map<String, String> = emptyMap(), // the user's own for apps, by EntryKey.encode(); also stay
 )
 
 /** What one app has of its own. A gap in its [style] follows the page. */
@@ -88,7 +90,7 @@ object Limits {
     val rowHeight = 24f..160f
     val sides = 0f..200f
     val ends = 0f..600f
-    const val NAME = 60 // letters, for fonts and presets
+    const val NAME = 60 // letters, for apps, fonts and presets
 }
 
 val settingsFormat = JsonFormat(Settings.serializer(), listOf(::textIntoBase), Settings::valid)
@@ -118,6 +120,7 @@ private fun textIntoBase(old: JsonObject): JsonObject {
 
 fun Settings.valid() = copy(
     pinned = pinned.distinct(),
+    names = names.mapNotNull { (key, name) -> ownName(name)?.let { key to it } }.toMap(),
     favorites = favorites.filterTo(LinkedHashSet()) { it.isThere(fonts) },
     look = look.copy(base = look.base.valid(fonts), layout = look.layout.valid()),
     textPresets = textPresets.distinctBy { it.id }.map { it.copy(style = it.style.valid(fonts)) },

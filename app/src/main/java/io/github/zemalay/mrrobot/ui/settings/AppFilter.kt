@@ -13,7 +13,7 @@ data class AppFilter(val search: String = "", val show: Show = Show.ALL) {
         val wanted = plain(search)
         return apps.filter {
             val key = it.key.encode()
-            wanted in plain(it.name) && when (show) {
+            (wanted in plain(it.name) || it.renamed && wanted in plain(it.original)) && when (show) {
                 Show.ALL -> true
                 Show.HIDDEN -> key in hidden
                 Show.UNOPENED -> !use.opened(key)

@@ -19,7 +19,7 @@ private fun orderBy(values: List<Pair<String, Long>>) =
  * The orders names can have, as lists of keys. They are made while home is out of sight, so nothing moves under
  * a finger. An app that came later is in none of them and stands at the end.
  */
-class Ranks private constructor(private val names: List<String>, use: UsageLog, installed: List<Entry>, hidden: Set<String>, now: Long) {
+class Ranks private constructor(names: List<String>, use: UsageLog, installed: List<Entry>, hidden: Set<String>, now: Long) {
     constructor(use: UsageLog, installed: List<Entry>, hidden: Set<String>, now: Long) :
         this(installed.map { it.key.encode() }, use, installed, hidden, now)
 
@@ -36,7 +36,7 @@ class Ranks private constructor(private val names: List<String>, use: UsageLog, 
 
     /** Only apps that have something to sort them by. */
     fun of(sort: SortBy, reversed: Boolean): List<String> = when (sort) {
-        SortBy.NAME -> if (reversed) names.asReversed() else names
+        SortBy.NAME -> emptyList() // how the apps arrive
         SortBy.USE -> if (reversed) leastUsed else used
         SortBy.LAST_OPENED -> opened.run { if (reversed) this.reversed else first }
         SortBy.INSTALLED -> installed.run { if (reversed) this.reversed else first }
@@ -56,7 +56,12 @@ fun arrange(
     val shown = LinkedHashMap<String, Entry>()
     entries.forEach { entry -> entry.key.encode().let { if (it !in hidden) shown[it] = entry } }
     val first = pinned.filter { ranks == null || it in ranks }.mapNotNull(shown::remove)
-    val order = if (sorted) ranks!!.of(sort, reversed) else emptyList()
+    val order = when {
+        !sorted -> emptyList()
+        // Not from the ranks: a renamed app has its new place at once
+        sort == SortBy.NAME -> shown.keys.filter { it in ranks!! }.asReversed()
+        else -> ranks!!.of(sort, reversed)
+    }
     return Arranged(first + order.mapNotNull(shown::remove) + shown.values, first.size)
 }
 

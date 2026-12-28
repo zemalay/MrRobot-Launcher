@@ -28,6 +28,9 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.maxLengthTrim
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -65,6 +68,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,6 +78,8 @@ import androidx.core.graphics.ColorUtils
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.apps.Entry
 import io.github.zemalay.mrrobot.data.Bars
+import io.github.zemalay.mrrobot.data.Limits
+import io.github.zemalay.mrrobot.rules.ownName
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.model.Align
 import io.github.zemalay.mrrobot.model.SortBy
@@ -136,20 +143,54 @@ private fun Title(text: String, unsaved: Boolean = false, onReset: (() -> Unit)?
 
 @Composable
 fun NameActionsPanel(
-    entry: Entry, pinned: Boolean, hidden: Boolean, onInfo: () -> Unit, onAppearance: () -> Unit,
-    onPin: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onSettings: () -> Unit,
+    entry: Entry, pinned: Boolean, hidden: Boolean, onInfo: () -> Unit, onRename: () -> Unit, onAppearance: () -> Unit,
+    onPin: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onSettings: () -> Unit, onUninstall: (() -> Unit)?,
 ) = Panel(spoken(entry)) {
     Title(entry.shown)
     Scrolling(null) {
+        if (entry.renamed) BasicText(origin(entry), style = Ink.small)
         ActionText(stringResource(R.string.app_info), Modifier.fillMaxWidth(), onClick = onInfo)
+        ActionText(stringResource(R.string.app_rename), Modifier.fillMaxWidth(), onClick = onRename)
         ActionText(stringResource(R.string.app_appearance), Modifier.fillMaxWidth(), onClick = onAppearance)
         ToggleRow(stringResource(R.string.app_pin), pinned, Modifier.fillMaxWidth(), onPin)
         // The menu stays open and as it is, so a second tap undoes a slip
         ToggleRow(stringResource(R.string.app_hide), hidden, Modifier.fillMaxWidth(), onHide)
         BasicText(stringResource(R.string.app_hide_about), style = Ink.small)
         ActionText(stringResource(R.string.launcher_settings), Modifier.fillMaxWidth(), onClick = onSettings)
+        if (onUninstall != null) ActionText(stringResource(R.string.app_uninstall), Modifier.fillMaxWidth(), onClick = onUninstall)
     }
 }
+
+/** [onSave] gets what was typed, or nothing for the original name. */
+@Composable
+fun RenamePanel(entry: Entry, onSave: (String) -> Unit, onBack: () -> Unit) {
+    val title = stringResource(R.string.app_rename_what, entry.shown)
+    Panel(title) {
+        Title(title)
+        Scrolling(null) {
+            val shown = remember { ownName(entry.name).orEmpty() }
+            val field = rememberTextFieldState(shown, TextRange(0, shown.length))
+            fun save() = onSave(field.text.toString())
+            PanelField(
+                field, stringResource(R.string.font_name), ImeAction.Done, ::save, onBack,
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).drawBehind {
+                    val y = size.height - 10.dp.toPx()
+                    drawLine(Ink.quiet, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                },
+                InputTransformation.maxLengthTrim(Limits.NAME),
+            )
+            BasicText(origin(entry), style = Ink.small)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                ActionText(stringResource(R.string.save), color = Ink.red, onClick = ::save)
+                ActionText(stringResource(R.string.app_original_name), enabled = entry.renamed) { onSave("") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun origin(entry: Entry) =
+    stringResource(if (entry.mainProfile) R.string.app_originally else R.string.app_copy_of, entry.original)
 
 @Composable
 fun SettingsPanel(
@@ -426,7 +467,7 @@ private fun SettingRow(
                 is Control.Toggle -> ToggleRow(title, control.prop.get(now.look), rest) { on -> onChange { control.prop.set(it, on) } }
                 is Control.Action -> {
                     var asked by remember { mutableStateOf(false) }
-                    ActionText(if (asked && control.sure != null) stringResource(control.sure) else title, rest, color = if (asked) Ink.red else Ink.bright) {
+                    ActionText(if (asked && control.sure != null) stringResource(control.sure) else title, rest, color = if (asked) Ink.red else Ink.bright, enabled = control.enabled(now)) {
                         if (control.sure == null || asked) onTask(control.task)
                         asked = control.sure != null && !asked
                     }

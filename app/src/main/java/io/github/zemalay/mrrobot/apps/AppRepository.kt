@@ -6,8 +6,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -21,9 +23,11 @@ import androidx.core.content.ContextCompat
 import io.github.zemalay.mrrobot.data.Settings
 import io.github.zemalay.mrrobot.data.UsageLog
 import io.github.zemalay.mrrobot.rules.Ranks
+import io.github.zemalay.mrrobot.rules.aToZ
+import io.github.zemalay.mrrobot.rules.named
 import io.github.zemalay.mrrobot.rules.ranks
+import io.github.zemalay.mrrobot.rules.renamed
 import java.io.File
-import java.text.Collator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -86,6 +90,7 @@ class AppRepository(
             synchronized(lock) { if (ranks == null) rank() }
         }
         scope.launch(Dispatchers.Default) {
+            settings.first { it != null } // or the first page would show original names for a moment
             attempt(::restore)?.let { publish(it, real = false) }
             for (request in reloads) {
                 val fresh = attempt(::load)
@@ -137,8 +142,16 @@ class AppRepository(
         ranks = log.ranks(installed, hidden, System.currentTimeMillis())
     }
 
+    /** Gives the apps their names from the settings at once, in sight of the user, who asked for it. */
+    fun rename(): Unit = synchronized(lock) {
+        val names = settings.value?.names ?: return
+        _entries.value = _entries.value?.renamed(names)
+        pending = pending?.renamed(names)
+    }
+
     private fun publish(entries: List<Entry>, real: Boolean) = synchronized(lock) {
-        val fresh = pad(entries)
+        val names = settings.value?.names.orEmpty()
+        val fresh = pad(if (names.isEmpty()) entries else entries.named(names).aToZ())
         val shown = _entries.value
         if (shown.isNullOrEmpty() || homesVisible == 0) {
             _entries.value = fresh
@@ -200,13 +213,7 @@ class AppRepository(
                 if (profile == main) return null else emptyList()
             }
         }
-        val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
-        return found
-            .map { it to collator.getCollationKey(it.name) }
-            .sortedWith(
-                compareBy({ it.second }, { (it.first.key as EntryKey.App).component }, { it.first.key.user }),
-            )
-            .map { it.first }
+        return found.aToZ()
     }
 
     private fun pad(real: List<Entry>): List<Entry> {
@@ -232,6 +239,15 @@ class AppRepository(
         } catch (_: IllegalStateException) {
             failed()
         }
+    }
+
+    /** Lets Android ask whether to remove the app. Null for apps that are part of the system. */
+    fun uninstall(entry: Entry): Intent? {
+        val (component, user) = resolve(entry) ?: return null
+        val app = attempt { launcherApps.getActivityList(component.packageName, user).firstOrNull()?.applicationInfo } ?: return null
+        if (app.flags and ApplicationInfo.FLAG_SYSTEM != 0) return null
+        // Without the user, Android would take a second copy for the app itself
+        return Intent(Intent.ACTION_DELETE, Uri.fromParts("package", component.packageName, null)).putExtra(Intent.EXTRA_USER, user)
     }
 
     fun openAppInfo(entry: Entry, bounds: Rect?): LaunchResult {

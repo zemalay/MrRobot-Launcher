@@ -25,4 +25,10 @@ class AppFilterTest {
         assertEquals(listOf("Calendar", "Camera"), shown(AppFilter("CA")))
         assertEquals(listOf("Calendar"), shown(AppFilter("ca", AppFilter.Show.UNOPENED)))
     }
+
+    @Test
+    fun `a renamed app is found by both names`() {
+        val renamed = listOf(apps[2].copy(name = "eye"))
+        listOf("ey", "cam").forEach { assertEquals(renamed, AppFilter(it).of(renamed, emptySet(), use)) }
+    }
 }

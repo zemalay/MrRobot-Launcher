@@ -166,4 +166,12 @@ class JsonFormatTest {
     @Test
     fun `an app pinned twice in a damaged file is pinned once`() =
         assertEquals(listOf("a", "b"), format.read("""{"version":2,"pinned":["a","b","a"]}""")!!.pinned)
+
+    @Test
+    fun `own names are kept, and unusable ones in a damaged file are dropped`() {
+        val mine = Settings(names = mapOf("app|0|b/.B" to "code", "app|95|b/.B" to "code"))
+        assertEquals(mine, format.read(format.write(mine)))
+        assertEquals(emptyMap<String, String>(), format.read("""{"version":2}""")!!.names)
+        assertEquals(mapOf("b" to "x y"), format.read("""{"version":2,"names":{"a":" ","b":"x\ny"}}""")!!.names)
+    }
 }

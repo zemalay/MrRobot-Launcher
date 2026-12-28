@@ -47,7 +47,8 @@ interface AppActions {
     fun open(entry: Entry)
 }
 
-val Entry.shown get() = if (mainProfile) name else "$name²"
+/** A second copy with a name of its own needs no other mark. */
+val Entry.shown get() = if (mainProfile || renamed) name else "$name²"
 
 @Composable
 fun spoken(entry: Entry) = when {

@@ -72,7 +72,7 @@ class Situation(
 /** Without a [label] the value itself is shown. */
 class Option<T>(val value: T, @StringRes val label: Int?)
 
-enum class Task { PICK_WALLPAPER, FORGET_USE }
+enum class Task { PICK_WALLPAPER, FORGET_USE, ORIGINAL_NAMES }
 
 sealed interface Control {
     class Toggle(val prop: Prop<Boolean>) : Control
@@ -89,7 +89,7 @@ sealed interface Control {
     class ColorValue(val prop: Prop<Int>) : Control
     class FontId(val prop: Prop<String>) : Control
     /** With [sure], a second tap is needed. */
-    class Action(val task: Task, @StringRes val sure: Int? = null) : Control
+    class Action(val task: Task, @StringRes val sure: Int? = null, val enabled: (Situation) -> Boolean = { true }) : Control
     data object Preset : Control
     data object Pinned : Control
     data object Hidden : Control
@@ -337,6 +337,10 @@ val allSettings: List<Setting> = listOf(
     Setting(Section.LAYOUT, R.string.set_bottom, Control.Slider(place({ bottom }) { copy(bottom = it) }, 4f, R.string.unit_dp) { 0f..200f }, more = true),
     Setting(Section.APPS, R.string.set_pinned, Control.Pinned, forApp = false),
     Setting(Section.APPS, R.string.set_hidden, Control.Hidden, forApp = false),
+    Setting(
+        Section.APPS, R.string.set_names, Control.Action(Task.ORIGINAL_NAMES, R.string.set_names_sure) { it.saved.names.isNotEmpty() },
+        R.string.set_names_about, count = R.plurals.names_own to { now -> now.installed.count { it.renamed } }, forApp = false,
+    ),
     Setting(
         Section.BARS, R.string.set_hide_status,
         Control.Toggle(Prop(null, { it.bars.hideStatus }, { look, value -> look.copy(bars = look.bars.copy(hideStatus = value)) })),

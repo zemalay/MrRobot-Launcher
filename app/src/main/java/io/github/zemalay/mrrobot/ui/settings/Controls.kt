@@ -19,7 +19,9 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.selectAll
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -35,11 +37,18 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -51,6 +60,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -214,6 +224,33 @@ fun ValueField(
         cursorBrush = SolidColor(Ink.red),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboard, imeAction = ImeAction.Done),
         onKeyboardAction = { focus.clearFocus() },
+        decorator = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } },
+    )
+}
+
+/** A field that a panel is there for: it has the keyboard from the start, and one back closes both. */
+@Composable
+fun PanelField(
+    field: TextFieldState, label: String, action: ImeAction, onAction: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier,
+    input: InputTransformation? = null,
+) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    BasicTextField(
+        field,
+        modifier
+            .focusRequester(focus)
+            .onPreInterceptKeyBeforeSoftKeyboard { key ->
+                if (key.key == Key.Back && key.type == KeyEventType.KeyUp) onBack()
+                key.key == Key.Back
+            }
+            .semantics { contentDescription = label },
+        inputTransformation = input,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        textStyle = Ink.text,
+        cursorBrush = SolidColor(Ink.red),
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Text, action),
+        onKeyboardAction = { onAction() },
         decorator = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } },
     )
 }

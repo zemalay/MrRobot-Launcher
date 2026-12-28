@@ -11,6 +11,13 @@
     <string name="settings">settings</string>
     <string name="launcher_settings">launcher settings</string>
     <string name="app_info">app info</string>
+    <string name="app_rename">rename</string>
+    <string name="app_rename_what">%1$s, name</string>
+    <string name="app_originally">originally %1$s</string>
+    <string name="app_copy_of">second copy of %1$s</string>
+    <string name="app_original_name">original name</string>
+    <string name="app_uninstall">uninstall</string>
+    <string name="save">save</string>
     <string name="app_pin">pin to top</string>
     <string name="app_hide">hide</string>
     <string name="app_hide_about">hidden apps are found by the search and listed in launcher settings, under apps</string>
@@ -23,7 +30,7 @@
     <string name="reset">reset</string>
     <string name="reset_what">reset %1$s</string>
     <string name="reset_everything">reset everything</string>
-    <string name="reset_everything_sure">tap again to reset everything, also single and pinned apps; hidden apps, presets, fonts and counted openings stay</string>
+    <string name="reset_everything_sure">tap again to reset everything, also single and pinned apps; hidden apps, your names for apps, presets, fonts and counted openings stay</string>
     <string name="section_text">text</string>
     <string name="unsaved">not applied yet</string>
     <string name="apply">apply</string>
@@ -85,6 +92,13 @@
     <string name="pin_remove_what">remove the pin of %1$s</string>
     <string name="set_hidden">hidden apps</string>
     <string name="set_hidden_about">marked apps are not on the page; they still run and notify you</string>
+    <string name="set_names">original names</string>
+    <string name="set_names_about">takes back the names you gave to apps</string>
+    <string name="set_names_sure">tap again to give all apps their original names</string>
+    <plurals name="names_own">
+        <item quantity="one">%d app has a name from you</item>
+        <item quantity="other">%d apps have a name from you</item>
+    </plurals>
     <string name="search_apps">search apps</string>
     <string name="search_apps_about">or swipe right on the page</string>
     <string name="prompt_web">search the web for %1$s</string>

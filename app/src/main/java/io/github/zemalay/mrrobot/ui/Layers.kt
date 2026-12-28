@@ -32,6 +32,9 @@ sealed interface Layer {
      */
     data class NameActions(val entry: Entry, val bounds: Rect, val scrolled: Int, val top: Int?) : Layer
 
+    /** The field for the name of the app whose menu was open. */
+    data class Rename(val menu: NameActions) : Layer
+
     /**
      * [section] null is the first screen; [open] is the title of the setting that is open, such as a color.
      * [font] and [preset] are the ids of the imported font and the preset whose details are shown in their list.
@@ -135,6 +138,7 @@ class Layers : ViewModel() {
         when {
             folded -> folded = false
             candidate != null -> discard()
+            now is Layer.Rename -> top = now.menu
             now is Layer.Settings && (now.font ?: now.preset) != null -> top = now.copy(font = null, preset = null)
             now is Layer.Settings && now.section != null && now.open == null -> {
                 characters = false
