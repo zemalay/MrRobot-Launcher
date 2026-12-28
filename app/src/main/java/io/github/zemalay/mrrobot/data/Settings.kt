@@ -25,7 +25,16 @@ data class Settings(
     val hidden: Set<String> = emptySet(), // apps, by EntryKey.encode(); these two also stay when an app is removed
     val pinned: List<String> = emptyList(), // in their order on the page
     val names: Map<String, String> = emptyMap(), // the user's own for apps, by EntryKey.encode(); also stay
+    val picture: Picture? = null, // not part of the look, as it changes something outside the app
 )
+
+/** The picture that was set as wallpaper from here. [wallpaperId] is Android's number for it. */
+@Serializable
+data class Picture(val blur: Int = 0, val wallpaperId: Int = -1, val crop: Crop = Crop())
+
+/** The center of the visible part, as shares of the picture, and the zoom. 1 just fills the screen. */
+@Serializable
+data class Crop(val x: Float = 0.5f, val y: Float = 0.5f, val zoom: Float = 1f)
 
 /** What one app has of its own. A gap in its [style] follows the page. */
 @Serializable
@@ -90,6 +99,8 @@ object Limits {
     val rowHeight = 24f..160f
     val sides = 0f..200f
     val ends = 0f..600f
+    val percent = 0..100
+    val zoom = 1f..4f
     const val NAME = 60 // letters, for apps, fonts and presets
 }
 
@@ -123,9 +134,12 @@ fun Settings.valid() = copy(
     names = names.mapNotNull { (key, name) -> ownName(name)?.let { key to it } }.toMap(),
     favorites = favorites.filterTo(LinkedHashSet()) { it.isThere(fonts) },
     look = look.copy(base = look.base.valid(fonts), layout = look.layout.valid()),
+    picture = picture?.run { copy(blur = blur.coerceIn(Limits.percent), crop = crop.valid()) },
     textPresets = textPresets.distinctBy { it.id }.map { it.copy(style = it.style.valid(fonts)) },
     apps = apps.mapValues { (_, app) -> app.copy(style = app.style.run { valid(fonts, instead = null).copy(size = size.valid(forApp = true)) }) },
 )
+
+private fun Crop.valid() = Crop(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f), zoom.coerceIn(Limits.zoom))
 
 private fun PageLayout.valid() = copy(
     columns = columns.coerceIn(Limits.columns), gap = gap.coerceIn(Limits.gap), rowHeight = rowHeight.coerceIn(Limits.rowHeight),

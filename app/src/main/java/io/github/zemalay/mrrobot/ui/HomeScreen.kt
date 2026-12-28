@@ -2,25 +2,27 @@ package io.github.zemalay.mrrobot.ui
 
 import android.content.ContextWrapper
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -38,9 +40,14 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -105,6 +112,7 @@ fun HomeScreen(
     entries: List<Entry>?,
     pinned: Int, // the first ones, on rows of their own
     look: Look,
+    behind: () -> Bitmap?, // the next wallpaper, until Android shows it
     apps: Map<String, AppSettings>,
     fonts: Map<String, LoadedFont>, // every one that the look and the apps use
     sizes: Map<String, Float>, // of the apps that grow with use, in sp
@@ -130,7 +138,15 @@ fun HomeScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Color(look.colors.background))
+                .drawBehind {
+                    val picture = behind()
+                    picture?.let(::fill)
+                    val color = Color(look.colors.background)
+                    if (picture != null) drawRect(color)
+                    // Replaces what was drawn before. Android does not clear it, as the window was solid when it opened.
+                    // For the same reason, a fully clear color would come out as black
+                    else drawRect(color.copy(alpha = color.alpha.coerceAtLeast(1 / 255f)), blendMode = BlendMode.Src)
+                }
                 // A panel in front owns the screen reader, but the page can still be scrolled by hand
                 .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
                 .pointerInput(Unit) {
@@ -452,3 +468,13 @@ internal class Place {
         return Rect(b.left.roundToInt(), b.top.roundToInt(), b.right.roundToInt(), b.bottom.roundToInt())
     }
 }
+
+/** Covers the screen, as Android does with a wallpaper of another shape. */
+private fun DrawScope.fill(picture: Bitmap) {
+    val by = maxOf(size.width / picture.width, size.height / picture.height)
+    val (x, y) = (size.width - picture.width * by) / 2 to (size.height - picture.height * by) / 2
+    val place = RectF(x, y, x + picture.width * by, y + picture.height * by)
+    drawIntoCanvas { it.nativeCanvas.drawBitmap(picture, null, place, filtered) }
+}
+
+private val filtered = Paint(Paint.FILTER_BITMAP_FLAG)

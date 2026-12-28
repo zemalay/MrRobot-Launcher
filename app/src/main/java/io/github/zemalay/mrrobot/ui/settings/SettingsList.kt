@@ -63,6 +63,7 @@ class Situation(
     val installed: List<Entry>, val use: UsageLog, // A to Z, hidden ones too
     val sp: Float, // the size of the app's name, or of the names that do not grow
     val twoLines: Int, // names on the page that need them
+    val blur: Int?, // of the wallpaper, in percent; null if it is not a picture chosen here
 ) {
     val imported get() = saved.fonts
     val presets get() = saved.textPresets
@@ -72,7 +73,7 @@ class Situation(
 /** Without a [label] the value itself is shown. */
 class Option<T>(val value: T, @StringRes val label: Int?)
 
-enum class Task { PICK_WALLPAPER, FORGET_USE, ORIGINAL_NAMES }
+enum class Task { PICK_PICTURE, FRAME_PICTURE, PICK_LIVE, FORGET_USE, ORIGINAL_NAMES }
 
 sealed interface Control {
     class Toggle(val prop: Prop<Boolean>) : Control
@@ -86,13 +87,15 @@ sealed interface Control {
         val current: (Situation) -> Float = { prop.get(it.look) },
         val range: (Situation) -> ClosedFloatingPointRange<Float>,
     ) : Control
-    class ColorValue(val prop: Prop<Int>) : Control
+    /** Without [opacity], the color is always solid. */
+    class ColorValue(val prop: Prop<Int>, val opacity: Boolean = true) : Control
     class FontId(val prop: Prop<String>) : Control
     /** With [sure], a second tap is needed. */
     class Action(val task: Task, @StringRes val sure: Int? = null, val enabled: (Situation) -> Boolean = { true }) : Control
     data object Preset : Control
     data object Pinned : Control
     data object Hidden : Control
+    data object Blur : Control
 }
 
 /** Null for what has no value of its own to reset. */
@@ -103,7 +106,7 @@ val Control.prop: Prop<*>?
         is Control.Slider -> prop
         is Control.ColorValue -> prop
         is Control.FontId -> prop
-        is Control.Action, Control.Preset, Control.Pinned, Control.Hidden -> null
+        is Control.Action, Control.Preset, Control.Pinned, Control.Hidden, Control.Blur -> null
     }
 
 class Setting(
@@ -134,6 +137,24 @@ private val LIGATURES = Part({ it.ligatures }) { it.copy(ligatures = null) }
 private val SHADOW = Part({ it.shadow }) { it.copy(shadow = null) }
 
 private val textSizes = 10f..72f
+
+const val DIM = 60 // percent, when the wallpaper is switched on
+
+/** The background color covers the wallpaper; how solid it is decides whether and how much of it shows. */
+val Look.showsWallpaper get() = colors.background ushr 24 < 255
+
+fun Look.withWallpaper(on: Boolean) = if (on == showsWallpaper) this else covered(if (on) DIM else 100)
+
+private fun Look.covered(percent: Int) =
+    copy(colors = colors.run { copy(background = ((percent * 2.55f).roundToInt() shl 24) or (background and 0xFFFFFF)) })
+
+/** While the wallpaper is off, nothing is to be dimmed: resetting all colors must not switch it on again. */
+private val dim = Prop(
+    null, { if (it.showsWallpaper) ((it.colors.background ushr 24) / 2.55f).roundToInt().coerceAtMost(99).toFloat() else DIM.toFloat() },
+    { look, value -> if (look.showsWallpaper) look.covered(value.roundToInt()) else look },
+)
+
+private fun pictureShows(now: Situation) = now.look.showsWallpaper && now.blur != null
 
 /** Every setting, once. The panel, search and reset all work from this list. */
 val allSettings: List<Setting> = listOf(
@@ -283,14 +304,25 @@ val allSettings: List<Setting> = listOf(
     Setting(
         Section.COLORS, R.string.set_background,
         Control.ColorValue(
-            Prop(null, { it.colors.background }, { look, value -> look.copy(colors = look.colors.copy(background = value)) }),
+            Prop(
+                null, { it.colors.background or (255 shl 24) },
+                { look, value -> look.copy(colors = look.colors.run { copy(background = (background and (255 shl 24)) or (value and 0xFFFFFF)) }) },
+            ),
+            opacity = false, // that is what dims the wallpaper
         ),
-        R.string.set_background_about,
     ),
     Setting(
-        Section.COLORS, R.string.set_wallpaper, Control.Action(Task.PICK_WALLPAPER),
-        shown = { it.look.colors.background ushr 24 < 255 },
+        Section.COLORS, R.string.set_wallpaper, Control.Toggle(Prop(null, { it.showsWallpaper }, { look, on -> look.withWallpaper(on) })),
+        R.string.set_wallpaper_about,
     ),
+    Setting(
+        Section.COLORS, R.string.set_dim, Control.Slider(dim, 1f, R.string.unit_percent) { 0f..99f }, R.string.set_dim_about,
+        shown = { it.look.showsWallpaper },
+    ),
+    Setting(Section.COLORS, R.string.set_picture, Control.Action(Task.PICK_PICTURE), R.string.set_picture_about),
+    Setting(Section.COLORS, R.string.set_framing, Control.Action(Task.FRAME_PICTURE), shown = ::pictureShows),
+    Setting(Section.COLORS, R.string.set_blur, Control.Blur, shown = ::pictureShows),
+    Setting(Section.COLORS, R.string.set_live_wallpaper, Control.Action(Task.PICK_LIVE)),
     Setting(
         Section.LAYOUT, R.string.set_columns,
         Control.Choice(place({ columns }) { copy(columns = it) }) { Limits.columns.map { Option(it, R.string.columns_flowing.takeIf { _ -> it == 0 }) } },

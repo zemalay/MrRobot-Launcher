@@ -59,8 +59,9 @@ private fun shadeOf(rgb: Int, before: Shade?): Shade {
     return Shade(rgb, if (hsv[1] == 0f || hsv[2] == 0f) before?.hue ?: 0f else hsv[0], saturation, hsv[2])
 }
 
+/** Without [opacity], what comes back may still not be solid if the code says so. */
 @Composable
-fun ColorPicker(argb: Int, onChange: (Int) -> Unit) = Column {
+fun ColorPicker(argb: Int, opacity: Boolean = true, onChange: (Int) -> Unit) = Column {
     val alpha = argb ushr 24
     val rgb = argb and 0xFFFFFF
     var last by remember { mutableStateOf(shadeOf(rgb, before = null)) }
@@ -104,14 +105,15 @@ fun ColorPicker(argb: Int, onChange: (Int) -> Unit) = Column {
     // Below the code: a finger that means to scroll would change the color here
     ShadeSquare(shade, ::pick)
     SliderTrack(stringResource(R.string.color_hue), shade.hue, 0f..359f, 1f, fill = hues) { pick(hue = it) }
-    val opacity = stringResource(R.string.color_opacity)
+    if (!opacity) return@Column
+    val title = stringResource(R.string.color_opacity)
     val percent = (alpha / 2.55f).roundToInt().toFloat()
     fun fade(to: Float) = onChange(((to * 2.55f).roundToInt() shl 24) or rgb)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        BasicText(opacity, Modifier.weight(1f), style = Ink.small)
-        SliderValue(opacity, percent, 0f..100f, 1f, "%", ::fade)
+        BasicText(title, Modifier.weight(1f), style = Ink.small)
+        SliderValue(title, percent, 0f..100f, 1f, "%", ::fade)
     }
-    SliderRow(opacity, percent, 0f..100f, 1f, ::fade)
+    SliderRow(title, percent, 0f..100f, 1f, ::fade)
 }
 
 /** Left to right: more color. Bottom to top: lighter. */

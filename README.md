@@ -33,7 +33,8 @@ Long press an empty spot, or a name and then "launcher settings". You can change
 - **Dynamic size:** the apps you open most get larger names, between a smallest and a largest size you choose. Off until you turn it on. Openings are counted on the phone only and fade with time; you can forget them, for one app or all, or let an app ignore them. Sizes change only while the home screen is out of sight
 - **Presets:** eight built-in sets of all text settings, such as Red Shell and Cyberpunk. Save the current look as your own, and copy, rename or delete it. Colors stay as they are
 - **Your own fonts:** .ttf and .otf files up to 10 MB, previewed before they are added; files of one family become one font with several weights. Rename, replace or delete them. A font that crashes the app is skipped at the next start
-- **Colors:** text, accent and background; a see-through background shows your wallpaper
+- **Colors:** text, accent and background
+- **Wallpaper:** show your phone's wallpaper behind the names, live ones too, and dim it as much as you like. Or choose a picture, move, zoom and blur it, and the launcher sets it as the wallpaper of your home screen. A copy of that picture stays on the phone, without its place and camera data, until you change the wallpaper. Live wallpapers cannot be blurred
 - **System bars:** hide the status bar, the navigation bar or both
 
 Every change shows at once on your own page and can be reset. Text changes are kept only when you tap "apply"; until then you can compare or cancel them.
@@ -43,12 +44,12 @@ Every change shows at once on your own page and can be reset. Text changes are k
 | Promise | Limit | Measured |
 |---|---|---|
 | Release APK | 5.5 MB | 5.4 MB |
-| Cold start to app names on screen, median | 500 ms | 364 and 399 ms |
+| Cold start to app names on screen, median | 500 ms | 327 and 409 ms |
 | Returning home and scrolling, frames on time | 95% | More than 95% |
 | Internet permission | None | None |
-| Android permissions | Only those listed in `scripts/check-apk.sh` | One: asking Android to uninstall an app |
+| Android permissions | Only those listed in `scripts/check-apk.sh` | Two: asking Android to uninstall an app, and setting the wallpaper you choose |
 
-Measured on a Galaxy A55 (Android 17) with 200 names on the page, on 2026-12-28 with version 0.14.0, in two rounds. Version 0.13.1 took 412 and 403 ms in the same session. Version 0.12.0 took 315 ms earlier that day; with pinned names and the rest sorted by use, it took 306 ms then. While the search opens and takes three letters, 97% of frames are on time; it opens with about one late frame of 20 to 40 ms. Measured with version 0.11.1, whose plain page took 345 ms that day: returning home, and the following starts. With the largest built-in font and slant, underline and shadow on every name, the cold start is 395 ms; with five fonts, one for the page and four for single apps, it is 359 ms; with dynamic size and every app in use, it is 354 ms; with two columns, it is 344 ms. There is no limit for dragging a slider in the settings: every step draws all 200 names again, which takes about 35 ms for text size and 13 ms for spacing. The same version varies by up to 150 ms with what else the phone is doing. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
+Measured on a Galaxy A55 (Android 17) with 200 names on the page, on 2026-12-28 with version 0.15.0, in two rounds; with the wallpaper on, it took 307 and 390 ms. Version 0.14.1 took 334 and 408 ms in the same session. Version 0.14.0 took 364 and 399 ms earlier that day, and version 0.13.1 took 412 and 403 ms. Version 0.12.0 took 315 ms earlier that day; with pinned names and the rest sorted by use, it took 306 ms then. While the search opens and takes three letters, 97% of frames are on time; it opens with about one late frame of 20 to 40 ms. Measured with version 0.11.1, whose plain page took 345 ms that day: returning home, and the following starts. With the largest built-in font and slant, underline and shadow on every name, the cold start is 395 ms; with five fonts, one for the page and four for single apps, it is 359 ms; with dynamic size and every app in use, it is 354 ms; with two columns, it is 344 ms. There is no limit for dragging a slider in the settings: every step draws all 200 names again, which takes about 35 ms for text size and 13 ms for spacing. The same version varies by up to 150 ms with what else the phone is doing. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
 
 `scripts/check-apk.sh` checks size and permissions on every CI build.
 

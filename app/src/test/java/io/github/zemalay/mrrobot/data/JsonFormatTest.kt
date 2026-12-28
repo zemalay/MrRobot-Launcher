@@ -174,4 +174,13 @@ class JsonFormatTest {
         assertEquals(emptyMap<String, String>(), format.read("""{"version":2}""")!!.names)
         assertEquals(mapOf("b" to "x y"), format.read("""{"version":2,"names":{"a":" ","b":"x\ny"}}""")!!.names)
     }
+
+    @Test
+    fun `the wallpaper picture is kept, and corrected where it is out of range`() {
+        val mine = Settings(picture = Picture(20, 7, Crop(0.3f, 0.6f, 1.4f)))
+        assertEquals(mine, format.read(format.write(mine)))
+        val odd = """{"version":2,"picture":{"blur":400,"crop":{"x":-1,"y":9,"zoom":0}}}"""
+        assertEquals(Picture(100, -1, Crop(0f, 1f, 1f)), format.read(odd)!!.picture)
+        assertNull(format.read("""{"version":2}""")!!.picture)
+    }
 }

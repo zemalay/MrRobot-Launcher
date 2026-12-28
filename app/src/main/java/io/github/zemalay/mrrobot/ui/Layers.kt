@@ -1,5 +1,6 @@
 package io.github.zemalay.mrrobot.ui
 
+import android.graphics.Bitmap
 import android.graphics.Rect
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -10,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.apps.Entry
+import io.github.zemalay.mrrobot.data.Crop
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.Settings
 import io.github.zemalay.mrrobot.model.PageLayout
@@ -44,6 +46,9 @@ sealed interface Layer {
         val section: Section? = null, val open: Int? = null, val font: String? = null, val preset: String? = null,
         val app: NameActions? = null,
     ) : Layer
+
+    /** Which part of the [picture] becomes the wallpaper. [isNew]: it was just chosen. */
+    class Framing(val picture: Bitmap, val isNew: Boolean) : Layer
 }
 
 /** Text settings, and for the page also its [layout], as they would be after applying. */
@@ -91,6 +96,10 @@ class Layers : ViewModel() {
     var replacing: String? = null // an imported font
     var pickedFor: Layer.NameActions? = null // a single app
 
+    var picking by mutableStateOf<Job?>(null) // a picture is being read
+    var crop by mutableStateOf(Crop()) // while it is framed
+    var wallpaperBefore: Int? = null // its number while the live wallpapers are open
+
     /** The font file to add or not. Goes away with the font list. */
     var candidate by mutableStateOf<Candidate?>(null)
         private set
@@ -101,6 +110,12 @@ class Layers : ViewModel() {
         open(Layer.Settings(Section.TEXT, R.string.set_font, app = pickedFor))
         fontFilter = filter // the list is what cancelling returns to
         candidate = font
+    }
+
+    fun frame(picture: Bitmap, crop: Crop, isNew: Boolean) {
+        picking = null
+        this.crop = crop
+        open(Layer.Framing(picture, isNew))
     }
 
     /** The candidate was added, so its file stays. The list shows it, whatever was filtered. */
@@ -139,6 +154,7 @@ class Layers : ViewModel() {
             folded -> folded = false
             candidate != null -> discard()
             now is Layer.Rename -> top = now.menu
+            now is Layer.Framing -> top = Layer.Settings(Section.COLORS)
             now is Layer.Settings && (now.font ?: now.preset) != null -> top = now.copy(font = null, preset = null)
             now is Layer.Settings && now.section != null && now.open == null -> {
                 characters = false
@@ -162,6 +178,8 @@ class Layers : ViewModel() {
     fun close() {
         reading?.cancel()
         reading = null
+        picking?.cancel()
+        picking = null
         discard()
         top = Layer.None
         typed.clearText()
