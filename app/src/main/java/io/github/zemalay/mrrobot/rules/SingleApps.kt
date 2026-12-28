@@ -7,7 +7,7 @@ import io.github.zemalay.mrrobot.model.Style
 
 /** An app's own style with the gaps filled from the [page]. Like [resolve], but gaps in both stay gaps. */
 fun Style.over(page: Style) = Style(
-    size = size ?: page.size,
+    size = size.over(page.size),
     color = color ?: page.color,
     weight = weight ?: page.weight,
     shadow = shadow ?: page.shadow,

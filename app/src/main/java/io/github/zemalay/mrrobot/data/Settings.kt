@@ -18,6 +18,7 @@ data class Settings(
     val look: Look = Look(), val fonts: List<ImportedFont> = emptyList(),
     val textPresets: List<TextPreset> = emptyList(), // the user's own; built-in ones are in the code
     val apps: Map<String, AppSettings> = emptyMap(), // by EntryKey.encode(); stays when an app is removed
+    val sizeOffered: Boolean = false, // dynamic size is proposed only once
 )
 
 /** What one app has of its own. A gap in its [style] follows the page. */
@@ -108,15 +109,12 @@ private fun textIntoBase(old: JsonObject): JsonObject {
 fun Settings.valid() = copy(
     look = look.copy(base = look.base.valid(fonts)),
     textPresets = textPresets.distinctBy { it.id }.map { it.copy(style = it.style.valid(fonts)) },
-    apps = apps.mapValues { (_, app) -> app.copy(style = app.style.valid(fonts, instead = null)) },
+    apps = apps.mapValues { (_, app) -> app.copy(style = app.style.run { valid(fonts, instead = null).copy(size = size.valid(forApp = true)) }) },
 )
 
 /** [instead] takes the place of an imported font that is gone. */
 private fun Style.valid(fonts: List<ImportedFont>, instead: String? = "system:default") = copy(
-    size = when (size) {
-        is Size.Fixed -> Size.Fixed(size.sp.coerceIn(Limits.sp))
-        null -> null
-    },
+    size = size.valid(forApp = false),
     weight = weight?.coerceIn(100, 900),
     shadow = shadow?.run {
         copy(blur = blur.coerceIn(Limits.blur), dx = dx.coerceIn(Limits.offset), dy = dy.coerceIn(Limits.offset))
@@ -125,3 +123,14 @@ private fun Style.valid(fonts: List<ImportedFont>, instead: String? = "system:de
     letterSpacing = letterSpacing?.coerceIn(Limits.letterSpacing),
     lineHeight = lineHeight?.let { if (it == 0f) it else it.coerceIn(Limits.lineHeight) },
 )
+
+/** Only a page follows usage, and only an app can opt out of it. */
+private fun Size?.valid(forApp: Boolean) = when (this) {
+    is Size.Fixed -> Size.Fixed(sp.coerceIn(Limits.sp))
+    is Size.ByUsage -> takeIf { !forApp }?.run {
+        val least = min.coerceIn(Limits.sp)
+        copy(min = least, max = max.coerceIn(least, Limits.sp.endInclusive), percent = percent.coerceIn(1, 100), fixed = fixed.coerceIn(Limits.sp))
+    }
+    Size.NoUsage -> takeIf { forApp }
+    null -> null
+}

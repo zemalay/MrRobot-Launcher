@@ -171,11 +171,20 @@ fun ValueField(
     val current by rememberUpdatedState(shown)
     val typed by rememberUpdatedState(onType)
     val focus = LocalFocusManager.current
+    val placed = remember { arrayOf<String?>(null) } // put there by us, so nobody typed it
+    fun place(text: String) {
+        placed[0] = text
+        field.setTextAndPlaceCursorAtEnd(text)
+    }
     LaunchedEffect(shown) {
-        if (!focused || !means(field.text.toString())) field.setTextAndPlaceCursorAtEnd(shown)
+        if (!focused || !means(field.text.toString())) place(shown)
     }
     LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.drop(1).collect { if (focused) typed(it) }
+        snapshotFlow { field.text.toString() }.drop(1).collect {
+            val ours = it == placed[0]
+            placed[0] = null
+            if (focused && !ours) typed(it)
+        }
     }
     LaunchedEffect(focused) {
         if (focused) {
@@ -190,7 +199,7 @@ fun ValueField(
             .onFocusChanged {
                 if (focused && !it.isFocused) {
                     onDone(field.text.toString())
-                    field.setTextAndPlaceCursorAtEnd(current)
+                    place(current)
                 }
                 focused = it.isFocused
             }

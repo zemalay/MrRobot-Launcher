@@ -34,6 +34,7 @@ import io.github.zemalay.mrrobot.R
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.TextPreset
 import io.github.zemalay.mrrobot.model.LetterCase
+import io.github.zemalay.mrrobot.rules.Drawn
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.rules.asPreset
 import io.github.zemalay.mrrobot.rules.builtInPresets
@@ -149,13 +150,20 @@ private fun Names(preset: TextPreset, now: Situation, names: String, color: Colo
 }
 
 @Composable
+internal fun sizeText(drawn: Drawn): String {
+    fun number(sp: Float) = "%.2f".format(Locale.ROOT, sp).trimEnd('0').trimEnd('.')
+    val size = drawn.byUsage?.run { stringResource(R.string.size_range, number(min), number(max)) } ?: number(drawn.sp)
+    return size + " " + stringResource(R.string.unit_sp)
+}
+
+@Composable
 private fun describe(preset: TextPreset, now: Situation): String {
     val drawn = preset.style.drawn
     val font = loadedFont(drawn.font, now)
     return listOfNotNull(
         fontName(drawn.font, now.imported),
         drawn.weight?.toString() ?: stringResource(R.string.set_weight_auto),
-        "%.4g".format(Locale.ROOT, drawn.sp).trimEnd('0').trimEnd('.') + " " + stringResource(R.string.unit_sp),
+        sizeText(drawn),
         if (drawn.letterSpacing == 0f) null else "%.2f ".format(Locale.ROOT, drawn.letterSpacing) + stringResource(R.string.unit_em),
         if (drawn.letterCase == LetterCase.ORIGINAL) null else stringResource(caseNames.getValue(drawn.letterCase)),
         when (drawn.lineHeight) {

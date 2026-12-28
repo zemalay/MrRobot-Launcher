@@ -14,7 +14,12 @@ import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import io.github.zemalay.mrrobot.data.UsageLog
+import io.github.zemalay.mrrobot.rules.mostUsed
 import java.io.File
 import java.text.Collator
 import kotlinx.coroutines.CoroutineScope
@@ -24,10 +29,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The installed apps of every profile, A to Z, kept current for the life of the process. */
-class AppRepository(context: Context, scope: CoroutineScope, private val padTo: Int) {
+class AppRepository(
+    context: Context, scope: CoroutineScope, private val padTo: Int, private val usage: StateFlow<UsageLog?>,
+) {
+
 
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val users = context.getSystemService(UserManager::class.java)
@@ -38,6 +47,10 @@ class AppRepository(context: Context, scope: CoroutineScope, private val padTo: 
 
     /** Null until the first load. */
     val entries: StateFlow<List<Entry>?> = _entries.asStateFlow()
+
+    /** The keys of the apps in use, most used first. Null until known. Sizes follow it, so it changes only out of sight. */
+    var used by mutableStateOf<List<String>?>(null)
+        private set
 
     private val reloads = Channel<Unit>(Channel.CONFLATED)
     private val lock = Any()
@@ -64,6 +77,10 @@ class AppRepository(context: Context, scope: CoroutineScope, private val padTo: 
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         reload()
+        scope.launch {
+            usage.first { it != null }
+            synchronized(lock) { if (used == null) rank() }
+        }
         scope.launch(Dispatchers.Default) {
             attempt(::restore)?.let { publish(it, real = false) }
             for (request in reloads) {
@@ -92,13 +109,27 @@ class AppRepository(context: Context, scope: CoroutineScope, private val padTo: 
         reloads.trySend(Unit)
     }
 
-    /** While home is visible only removals show; the rest waits, so names never move under a finger. */
-    fun setHomeVisible(visible: Boolean) = synchronized(lock) {
+    /**
+     * While home is visible only removals show; the rest waits, so names never move under a finger.
+     * [recreated] means that it is back in a moment, as after a switch to the dark theme.
+     */
+    fun setHomeVisible(visible: Boolean, recreated: Boolean = false) = synchronized(lock) {
         homesVisible = (homesVisible + if (visible) 1 else -1).coerceAtLeast(0)
-        if (homesVisible == 0) pending?.let {
-            _entries.value = it
-            pending = null
+        if (homesVisible == 0 && !recreated) {
+            pending?.let {
+                _entries.value = it
+                pending = null
+            }
+            rank()
         }
+    }
+
+    /** Puts the apps in order of use, also in sight of the user, who asked for it. */
+    fun rank(): Unit = synchronized(lock) {
+        val installed = _entries.value
+        val log = usage.value
+        if (installed.isNullOrEmpty() || log == null) return
+        used = log.mostUsed(installed.map { it.key.encode() }, System.currentTimeMillis())
     }
 
     private fun publish(entries: List<Entry>, real: Boolean) = synchronized(lock) {
@@ -116,6 +147,7 @@ class AppRepository(context: Context, scope: CoroutineScope, private val padTo: 
             _entries.value = kept + missed
             pending = fresh
         }
+        if (used == null || homesVisible == 0) rank()
         if (real) loadedOnce = true
     }
 

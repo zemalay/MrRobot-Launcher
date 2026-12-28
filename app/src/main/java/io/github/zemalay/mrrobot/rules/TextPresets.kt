@@ -34,9 +34,12 @@ private fun preset(
 fun Style.asPreset() = copy(color = null)
 
 /** Takes everything but the color from the preset. What the preset leaves open becomes open here too. */
-fun Style.with(preset: TextPreset) = preset.style.copy(color = color)
+fun Style.with(preset: TextPreset) = preset.style.copy(color = color).keeping(drawn.run { byUsage?.fixed ?: sp })
 
-fun Style.looksLike(preset: TextPreset) = asPreset().drawn == preset.style.asPreset().drawn
+fun Style.looksLike(preset: TextPreset) = asPreset().keeping(0f).drawn == preset.style.asPreset().keeping(0f).drawn
+
+/** The size to return to belongs to the page, not to the look. */
+private fun Style.keeping(fixed: Float) = sized { copy(fixed = fixed) }
 
 /** [wanted], or with a number when a preset is already called that. */
 fun List<TextPreset>.freeName(wanted: String): String {

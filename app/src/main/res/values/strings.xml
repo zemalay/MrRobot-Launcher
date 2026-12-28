@@ -20,7 +20,7 @@
     <string name="reset">reset</string>
     <string name="reset_what">reset %1$s</string>
     <string name="reset_everything">reset everything</string>
-    <string name="reset_everything_sure">tap again to reset everything, also single apps; presets and fonts stay</string>
+    <string name="reset_everything_sure">tap again to reset everything, also single apps; presets, fonts and counted openings stay</string>
     <string name="section_text">text</string>
     <string name="unsaved">not applied yet</string>
     <string name="apply">apply</string>
@@ -104,6 +104,27 @@
     <string name="set_font_file">font from a file…</string>
     <string name="set_font_file_about">.ttf or .otf, up to 10 MB</string>
     <string name="set_size">text size</string>
+    <string name="set_dynamic">dynamic size</string>
+    <string name="set_dynamic_about">the apps you open most get larger names; counted on this phone only</string>
+    <string name="set_dynamic_empty">nothing grows until you have opened some apps from here</string>
+    <string name="set_smallest">smallest size</string>
+    <string name="set_largest">largest size</string>
+    <string name="set_percent">how many grow</string>
+    <string name="set_percent_about">share of the apps you use; all others have the smallest size</string>
+    <string name="set_growth">sensitivity</string>
+    <string name="growth_calm">calm, two sizes</string>
+    <string name="growth_normal">normal</string>
+    <string name="growth_strong">strong</string>
+    <string name="set_forget">forget how often apps were opened</string>
+    <string name="set_forget_sure">tap again to forget it for all apps</string>
+    <string name="set_no_usage">ignore use for size</string>
+    <string name="set_no_usage_about">keeps the smallest size, so another app can grow instead</string>
+    <string name="set_forget_app">forget how often it was opened</string>
+    <string name="set_forget_app_sure">tap again to forget it, so this app starts over</string>
+    <string name="size_range">%1$s to %2$s</string>
+    <string name="size_offer">The apps you open most can have larger names.</string>
+    <string name="size_offer_try">show me</string>
+    <string name="size_offer_no">no thanks</string>
     <string name="set_weight">weight</string>
     <string name="set_weight_auto">automatic weight</string>
     <string name="set_weight_auto_about">follows the phone\'s bold text setting</string>
@@ -152,6 +173,7 @@
     <string name="weight_900">black</string>
     <string name="unit_none" translatable="false" />
     <string name="unit_times" translatable="false">×</string>
+    <string name="unit_percent" translatable="false">%</string>
     <string name="unit_sp">sp</string>
     <string name="unit_em">em</string>
     <string name="unit_dp">dp</string>

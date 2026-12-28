@@ -10,6 +10,7 @@ Long press an empty spot, or a name and then "launcher settings". You can change
 
 - **Text:** nine built-in fonts, the phone's own or font files of yours; weight, size, letter spacing, line height, letter case, slanted, underline, strikethrough, ligatures and shadow
 - **Single apps:** long press a name and then "appearance" to give that app its own font, weight, size, color and more. What you do not change follows the text settings, also when those change later
+- **Dynamic size:** the apps you open most get larger names, between a smallest and a largest size you choose. Off until you turn it on. Openings are counted on the phone only and fade with time; you can forget them, for one app or all, or let an app ignore them. Sizes change only while the home screen is out of sight
 - **Presets:** eight built-in sets of all text settings, such as Red Shell and Cyberpunk. Save the current look as your own, and copy, rename or delete it. Colors stay as they are
 - **Your own fonts:** .ttf and .otf files up to 10 MB, previewed before they are added; files of one family become one font with several weights. Rename, replace or delete them. A font that crashes the app is skipped at the next start
 - **Colors:** text, accent and background; a see-through background shows your wallpaper
@@ -22,11 +23,11 @@ Every change shows at once on your own page and can be reset. Text changes are k
 | Promise | Limit | Measured |
 |---|---|---|
 | Release APK | 5 MB | 2.6 MB |
-| Cold start to app names on screen, median | 500 ms | 329 ms |
+| Cold start to app names on screen, median | 500 ms | 348 ms |
 | Returning home and scrolling, frames on time | 95% | More than 95% |
 | Internet permission | None | None |
 
-Measured on a Galaxy A55 (Android 17) with 200 names on the page: size and cold start on 2026-12-28 with version 0.6.0, scrolling on 2026-12-27 with version 0.1.0. With the largest built-in font and slant, underline and shadow on every name, the cold start is 374 ms; with five fonts, one for the page and four for single apps, it is 366 ms. The same version varies by up to 150 ms with what else the phone is doing. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
+Measured on a Galaxy A55 (Android 17) with 200 names on the page: size and cold start on 2026-12-28 with version 0.7.0, scrolling on 2026-12-27 with version 0.1.0. With the largest built-in font and slant, underline and shadow on every name, the cold start is 389 ms; with five fonts, one for the page and four for single apps, it is 357 ms; with dynamic size and every app in use, it is 368 ms. The same version varies by up to 150 ms with what else the phone is doing. The first start after installing, or after changing the phone's language, takes about 3 seconds, because Android has to read every app's name once.
 
 `scripts/check-apk.sh` checks size and permissions on every CI build.
 

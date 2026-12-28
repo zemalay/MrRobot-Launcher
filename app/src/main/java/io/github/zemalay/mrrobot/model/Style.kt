@@ -5,6 +5,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Transient
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -47,13 +48,33 @@ enum class LetterCase {
     }
 }
 
-// Sealed although small: sizes and colors that follow usage join later without changing the file's shape
+// Sealed although small: colors that follow usage join later without changing the file's shape
 @Serializable
 sealed interface Size {
     @Serializable
     @SerialName("fixed")
     data class Fixed(val sp: Float) : Size
+
+    /** The [percent] most used apps grow, up to [max]. All others have the size [min]. */
+    @Serializable
+    @SerialName("usage")
+    data class ByUsage(
+        val min: Float = 14f, val max: Float = 36f, val percent: Int = 30, val growth: Growth = Growth.NORMAL,
+        val fixed: Float = 22f, // from before, to return to
+        @Transient val counts: Boolean = true, // false for an app with [NoUsage]
+    ) : Size {
+        fun smallest(sp: Float) = copy(min = sp, max = maxOf(max, sp))
+        fun largest(sp: Float) = copy(max = sp, min = minOf(min, sp))
+    }
+
+    /** Only for single apps: the page's size, as if the app were never opened. */
+    @Serializable
+    @SerialName("noUsage")
+    data object NoUsage : Size
 }
+
+/** How sizes fall from the most used app to the last one that grows. */
+enum class Growth { CALM, NORMAL, STRONG }
 
 @Serializable
 sealed interface Tint {

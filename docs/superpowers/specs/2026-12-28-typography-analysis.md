@@ -45,6 +45,16 @@ Status: **approved by Geovannio on 2026-12-28, with T1 to T8 as recommended.**
 | One draft | The page and each app have their own | Applying one must not apply another that is out of sight |
 | Fonts load in parallel | One after the other | Five fonts start in 366 ms, one in 329 ms; the limit is 500 ms |
 
+**Step 6 was built on 2026-12-28 as version 0.7.0** and differs in these points:
+
+| Here | Built | Why |
+|---|---|---|
+| No default sensitivity named | Normal | Calm would jump from 14 to 36 sp at once |
+| N% of the used apps | Apps with a size of their own, or that ignore use, do not take a place | Ten used apps at 30% should show three larger names |
+| Under "+ more" | Next to text size | It takes that slider's place |
+| "Ignore usage" in the app's menu | In the app's appearance, as a value of its size | It can be tried, applied and reset like the rest |
+| Sizes change only out of sight | Also when you forget openings by hand | You asked for it and want to see it |
+
 It builds on the [approved preferences proposal](2026-12-28-advanced-preferences-analysis.md) (called "the proposal" below) and on version 0.2.0. Where this request and the proposal disagree, section 1 lists the decision.
 
 ## 1. Summary and decisions

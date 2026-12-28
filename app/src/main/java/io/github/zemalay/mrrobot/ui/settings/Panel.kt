@@ -78,7 +78,6 @@ import io.github.zemalay.mrrobot.ui.argb
 import io.github.zemalay.mrrobot.ui.exactWeights
 import io.github.zemalay.mrrobot.ui.nameStyle
 import java.text.Normalizer
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -145,6 +144,7 @@ fun SettingsPanel(
     onChange: ((Look) -> Look) -> Unit,
     onApply: () -> Unit,
     onResetAll: () -> Unit,
+    onOffer: (Boolean) -> Unit,
     onTask: (Task) -> Unit,
     onFont: FontActions,
     onPresets: EditPresets,
@@ -176,7 +176,7 @@ fun SettingsPanel(
             Title(name, unsaved)
             Scrolling(preset.id) { PresetDetails(preset, now, onChange, onDetails = { layers.top = layer.copy(preset = it) }, onPresets) }
         } else {
-            Screen(name, layer, layers, now, onChange, onResetAll, onTask, onFont, onPresets)
+            Screen(name, layer, layers, now, onChange, onResetAll, onOffer, onTask, onFont, onPresets)
         }
         if (bar) DraftBar(layers, onApply)
     }
@@ -190,6 +190,7 @@ private fun ColumnScope.Screen(
     now: Situation,
     onChange: ((Look) -> Look) -> Unit,
     onResetAll: () -> Unit,
+    onOffer: (Boolean) -> Unit,
     onTask: (Task) -> Unit,
     onFont: FontActions,
     onPresets: EditPresets,
@@ -236,6 +237,7 @@ private fun ColumnScope.Screen(
     } else {
         Title(name, unsaved)
         Scrolling(null) {
+            if (!now.saved.sizeOffered && !unsaved && now.drawn.byUsage == null && now.used.size >= 10) SizeOffer(onOffer)
             BasicText(stringResource(R.string.search), style = Ink.small)
             val search = layers.search
             ValueField(stringResource(R.string.search), search, KeyboardType.Text, { it == search }, Modifier.fillMaxWidth()) { layers.search = it }
@@ -269,7 +271,7 @@ private fun NameSample(now: Situation, name: String) = CompositionLocalProvider(
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .clearAndSetSemantics {},
         maxLines = 1, overflow = TextOverflow.Ellipsis,
-        style = style.copy(fontSize = drawn.sp.coerceAtMost(40f).sp),
+        style = style.copy(fontSize = now.sp.coerceAtMost(40f).sp),
     )
 }
 
@@ -334,7 +336,7 @@ internal fun plain(text: String) = Normalizer.normalize(text.trim(), Normalizer.
 @Composable
 private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
     val summary = when (section) {
-        Section.TEXT -> "${fontName(now.drawn.font, now.imported)}, ${now.drawn.sp.roundToInt()} ${stringResource(R.string.unit_sp)}"
+        Section.TEXT -> "${fontName(now.drawn.font, now.imported)}, ${sizeText(now.drawn)}"
         Section.COLORS -> now.look.colors.run { "${hexOf(text)}, ${hexOf(accent)}, ${hexOf(background)}" }
         Section.BARS -> stringResource(
             when (now.look.bars) {
@@ -352,6 +354,16 @@ private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
         Box(Modifier.weight(1f).pointerInput(section) { detectTapGestures { onOpen() } }.clearAndSetSemantics {}.heightIn(min = 48.dp), Alignment.CenterStart) {
             BasicText(summary, maxLines = 1, style = Ink.small)
         }
+    }
+}
+
+/** Said once, when enough has been counted to show what it does. */
+@Composable
+private fun SizeOffer(onAnswer: (Boolean) -> Unit) = Column(Modifier.padding(bottom = 8.dp)) {
+    BasicText(stringResource(R.string.size_offer), style = Ink.text)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        ActionText(stringResource(R.string.size_offer_try), color = Ink.red) { onAnswer(true) }
+        ActionText(stringResource(R.string.size_offer_no), color = Ink.quiet) { onAnswer(false) }
     }
 }
 
@@ -387,7 +399,13 @@ private fun SettingRow(
             val rest = Modifier.weight(1f)
             when (control) {
                 is Control.Toggle -> ToggleRow(title, control.prop.get(now.look), rest) { on -> onChange { control.prop.set(it, on) } }
-                is Control.Action -> ActionText(title, rest) { onTask(control.task) }
+                is Control.Action -> {
+                    var asked by remember { mutableStateOf(false) }
+                    ActionText(if (asked && control.sure != null) stringResource(control.sure) else title, rest, color = if (asked) Ink.red else Ink.bright) {
+                        if (control.sure == null || asked) onTask(control.task)
+                        asked = control.sure != null && !asked
+                    }
+                }
                 is Control.ColorValue -> {
                     val argb = control.prop.get(now.look)
                     Box(Modifier.size(24.dp).background(Color(argb or (255 shl 24))).drawBehind { drawRect(Ink.quiet, style = Stroke(1.dp.toPx())) })

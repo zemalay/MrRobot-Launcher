@@ -70,6 +70,7 @@ import io.github.zemalay.mrrobot.data.Bars
 import io.github.zemalay.mrrobot.data.Colors
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.model.LetterCase
+import io.github.zemalay.mrrobot.model.Size
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.model.Tint
 import io.github.zemalay.mrrobot.rules.drawn
@@ -82,6 +83,7 @@ fun HomeScreen(
     look: Look,
     apps: Map<String, AppSettings>,
     fonts: Map<String, LoadedFont>, // every one that the look and the apps use
+    sizes: Map<String, Float>, // of the apps that grow with use, in sp
     scroll: ScrollState,
     showSetHome: Boolean,
     covered: Boolean,
@@ -95,7 +97,7 @@ fun HomeScreen(
 ) {
     ReportDrawnWhen { entries != null }
     val page = NameLook(nameStyle(look, fonts.getValue(look.base.drawn.font)), look.base.drawn.letterCase)
-    val own = ownLooks(look, apps, fonts)
+    val own = ownLooks(look, apps, fonts, sizes)
     val haptics = LocalHapticFeedback.current
     CompositionLocalProvider(LocalFontFamilyResolver provides exactWeights()) {
         Column(
@@ -159,16 +161,20 @@ fun nameStyle(look: Look, font: LoadedFont): TextStyle {
 
 private class NameLook(val style: TextStyle, val letterCase: LetterCase)
 
-/** How apps with a style of their own look. Those with the same one share it. */
+/** How apps with a style or size of their own look. Those with the same one share it. */
 @Composable
-private fun ownLooks(look: Look, apps: Map<String, AppSettings>, fonts: Map<String, LoadedFont>): Map<String, NameLook> {
+private fun ownLooks(
+    look: Look, apps: Map<String, AppSettings>, fonts: Map<String, LoadedFont>, sizes: Map<String, Float>,
+): Map<String, NameLook> {
     val density = LocalDensity.current
     val automatic = automaticWeight(LocalConfiguration.current)
-    return remember(look, apps, fonts, density, automatic) {
+    return remember(look, apps, fonts, sizes, density, automatic) {
         val made = HashMap<Style, NameLook>()
-        apps.mapValues { (_, app) ->
-            made.getOrPut(app.style) {
-                val own = look.copy(base = app.style.over(look.base))
+        (apps.keys + sizes.keys).associateWith { key ->
+            val style = apps[key]?.style ?: Style()
+            val sized = sizes[key]?.let { style.copy(size = Size.Fixed(it)) } ?: style
+            made.getOrPut(sized) {
+                val own = look.copy(base = sized.over(look.base))
                 val drawn = own.base.drawn
                 NameLook(nameStyle(own, fonts.getValue(drawn.font), density, automatic), drawn.letterCase)
             }

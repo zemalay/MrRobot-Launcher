@@ -1,9 +1,11 @@
 package io.github.zemalay.mrrobot.baselineprofile
 
+import android.content.ComponentName
 import android.content.Intent
 import android.provider.Settings
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
+import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
@@ -64,7 +66,28 @@ class HomeBenchmark {
             }}""",
     )
 
-    private fun coldStart(settings: String) = rule.measureRepeated(
+    /** Every installed app is in use and grows, in as many sizes as there can be: the start also waits for the counts. */
+    @Test
+    fun coldStartDynamicSize() = coldStart(
+        """{"version": 2, "look": {"base": {
+            "font": "builtin:jetbrains-mono", "weight": 500, "letterSpacing": 0.03, "lineHeight": 1.35,
+            "size": {"type": "usage", "min": 14, "max": 48, "percent": 100, "growth": "STRONG"}
+        }}}""",
+    ) { usedApps() }
+
+    private fun MacrobenchmarkScope.usedApps(): String {
+        val found = device.executeShellCommand(
+            "cmd package query-activities --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER",
+        )
+        val apps = found.lines().mapNotNull { ComponentName.unflattenFromString(it.trim())?.flattenToString() }.distinct()
+        check(apps.size > 20) { "Only ${apps.size} apps found" }
+        val now = System.currentTimeMillis()
+        return apps.withIndex().joinToString(prefix = """{"version": 1, "trackingSince": 1, "apps": {""", postfix = "}}") { (i, app) ->
+            """"app|0|$app": {"score": ${i + 1}, "lastLaunch": $now, "launches": ${i + 1}}"""
+        }
+    }
+
+    private fun coldStart(settings: String, usage: MacrobenchmarkScope.() -> String? = { null }) = rule.measureRepeated(
         packageName = targetAppId,
         metrics = listOf(StartupTimingMetric()),
         compilationMode = compiled,
@@ -73,7 +96,7 @@ class HomeBenchmark {
         setupBlock = {
             assumeTrue("Set another home app first", device.launcherPackageName != packageName)
             if (iteration == 0) { // the very first start has no saved names yet; measure everyday starts
-                openLauncher(settings)
+                openLauncher(settings, usage())
                 waitForNames()
                 Thread.sleep(1_000)
             }

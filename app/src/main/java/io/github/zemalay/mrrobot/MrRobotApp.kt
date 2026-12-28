@@ -4,12 +4,11 @@ import android.app.Application
 import android.content.res.Configuration
 import io.github.zemalay.mrrobot.apps.AppRepository
 import io.github.zemalay.mrrobot.data.JsonFile
-import io.github.zemalay.mrrobot.data.JsonFormat
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.Settings
 import io.github.zemalay.mrrobot.data.UsageLog
 import io.github.zemalay.mrrobot.data.settingsFormat
-import io.github.zemalay.mrrobot.data.valid
+import io.github.zemalay.mrrobot.data.usageFormat
 import io.github.zemalay.mrrobot.rules.over
 import io.github.zemalay.mrrobot.ui.Fonts
 import io.github.zemalay.mrrobot.ui.boldText
@@ -38,10 +37,7 @@ class MrRobotApp : Application() {
         super.onCreate()
         val scope = MainScope()
         settings = JsonFile(File(noBackupFilesDir, "settings.json"), settingsFormat, Settings(), scope, Settings(firstLook()))
-        usage = JsonFile(
-            File(noBackupFilesDir, "usage.json"),
-            JsonFormat(UsageLog.serializer(), emptyList(), UsageLog::valid), UsageLog(), scope,
-        )
+        usage = JsonFile(File(noBackupFilesDir, "usage.json"), usageFormat, UsageLog(), scope)
         fonts = Fonts(this)
         // Early and in the background: the page waits for its font
         scope.launch {
@@ -49,7 +45,7 @@ class MrRobotApp : Application() {
             val page = now.look.base
             fonts.load(listOf(page) + now.apps.values.map { it.style.over(page) }, now.fonts, mayTidy = settings.intact)
         }
-        apps = AppRepository(this, scope, BuildConfig.PAD_ENTRIES)
+        apps = AppRepository(this, scope, BuildConfig.PAD_ENTRIES, usage.state)
     }
 
     /** Used while there is no settings file. Before 0.3.0 none was written until something was changed. */

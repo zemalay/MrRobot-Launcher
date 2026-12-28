@@ -10,16 +10,20 @@ import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.Settings
 import io.github.zemalay.mrrobot.fonts.Weights
 import io.github.zemalay.mrrobot.fonts.builtInFonts
+import io.github.zemalay.mrrobot.model.Growth
 import io.github.zemalay.mrrobot.model.LetterCase
 import io.github.zemalay.mrrobot.model.Shadow
 import io.github.zemalay.mrrobot.model.Size
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.model.Tint
 import io.github.zemalay.mrrobot.rules.Drawn
+import io.github.zemalay.mrrobot.rules.byUsage
 import io.github.zemalay.mrrobot.rules.drawn
+import io.github.zemalay.mrrobot.rules.sized
 import io.github.zemalay.mrrobot.ui.Fonts
 import io.github.zemalay.mrrobot.ui.LoadedFont
 import io.github.zemalay.mrrobot.ui.argb
+import kotlin.math.roundToInt
 
 enum class Section(@StringRes val title: Int) {
     TEXT(R.string.section_text), COLORS(R.string.section_colors), BARS(R.string.section_bars)
@@ -38,7 +42,7 @@ class Prop<T>(val part: Part? = null, val get: (Look) -> T, val set: (Look, T) -
 }
 
 /** The app whose settings are open, with what it does not take from the page. */
-class OwnStyle(val name: String, val style: Style)
+class OwnStyle(val key: String, val name: String, val style: Style)
 
 /** What a setting may need to know to decide whether and how to show itself. */
 class Situation(
@@ -46,6 +50,8 @@ class Situation(
     val app: OwnStyle?, // then [look] is that of its name
     val automatic: Int, // the weight when none is set
     val font: LoadedFont, val fonts: Fonts, val density: Density, val samples: List<String>,
+    val used: List<String>, // keys, most used first
+    val sp: Float, // the size of the app's name, or of the names that do not grow
 ) {
     val imported get() = saved.fonts
     val presets get() = saved.textPresets
@@ -55,7 +61,7 @@ class Situation(
 /** Without a [label] the value itself is shown. */
 class Option<T>(val value: T, @StringRes val label: Int?)
 
-enum class Task { PICK_WALLPAPER }
+enum class Task { PICK_WALLPAPER, FORGET_USE }
 
 sealed interface Control {
     class Toggle(val prop: Prop<Boolean>) : Control
@@ -71,7 +77,8 @@ sealed interface Control {
     ) : Control
     class ColorValue(val prop: Prop<Int>) : Control
     class FontId(val prop: Prop<String>) : Control
-    class Action(val task: Task) : Control
+    /** With [sure], a second tap is needed. */
+    class Action(val task: Task, @StringRes val sure: Int? = null) : Control
     data object Preset : Control
 }
 
@@ -112,6 +119,8 @@ private val STRIKE = Part({ it.strike }) { it.copy(strike = null) }
 private val LIGATURES = Part({ it.ligatures }) { it.copy(ligatures = null) }
 private val SHADOW = Part({ it.shadow }) { it.copy(shadow = null) }
 
+private val textSizes = 10f..72f
+
 /** Every setting, once. The panel, search and reset all work from this list. */
 val allSettings: List<Setting> = listOf(
     Setting(Section.TEXT, R.string.set_preset, Control.Preset, R.string.set_preset_about, forApp = false),
@@ -142,7 +151,48 @@ val allSettings: List<Setting> = listOf(
     ),
     Setting(
         Section.TEXT, R.string.set_size,
-        Control.Slider(base(SIZE, { sp }) { copy(size = Size.Fixed(it)) }, 1f, R.string.unit_sp) { 10f..72f },
+        Control.Slider(
+            base(SIZE, { byUsage?.fixed ?: sp }) { copy(size = Size.Fixed(it)) }, 1f, R.string.unit_sp, current = { it.sp },
+        ) { textSizes },
+        shown = { it.app != null || it.drawn.byUsage == null },
+    ),
+    Setting(
+        Section.TEXT, R.string.set_dynamic, Control.Toggle(base(SIZE, { byUsage != null }) { byUsage(it) }),
+        R.string.set_dynamic_about, forApp = false,
+        note = { R.string.set_dynamic_empty.takeIf { _ -> it.drawn.byUsage != null && it.used.isEmpty() } },
+    ),
+    Setting(
+        Section.TEXT, R.string.set_smallest, Control.Slider(usage({ min }) { smallest(it) }, 1f, R.string.unit_sp) { textSizes },
+        forApp = false, shown = ::growing,
+    ),
+    Setting(
+        Section.TEXT, R.string.set_largest, Control.Slider(usage({ max }) { largest(it) }, 1f, R.string.unit_sp) { textSizes },
+        forApp = false, shown = ::growing,
+    ),
+    Setting(
+        Section.TEXT, R.string.set_percent,
+        Control.Slider(usage({ percent.toFloat() }) { copy(percent = it.roundToInt()) }, 5f, R.string.unit_percent) { 5f..100f },
+        R.string.set_percent_about, forApp = false, shown = ::growing,
+    ),
+    Setting(
+        Section.TEXT, R.string.set_growth,
+        Control.Choice(usage({ growth }) { copy(growth = it) }) {
+            listOf(Option(Growth.CALM, R.string.growth_calm), Option(Growth.NORMAL, R.string.growth_normal), Option(Growth.STRONG, R.string.growth_strong))
+        },
+        forApp = false, shown = ::growing,
+    ),
+    Setting(
+        Section.TEXT, R.string.set_forget, Control.Action(Task.FORGET_USE, R.string.set_forget_sure),
+        forApp = false, shown = { it.used.isNotEmpty() }, // counted also while sizes do not follow it
+    ),
+    Setting(
+        Section.TEXT, R.string.set_no_usage,
+        Control.Toggle(base(SIZE, { byUsage?.counts == false }) { copy(size = if (it) Size.NoUsage else null) }),
+        R.string.set_no_usage_about, forApp = true, shown = ::growing,
+    ),
+    Setting(
+        Section.TEXT, R.string.set_forget_app, Control.Action(Task.FORGET_USE, R.string.set_forget_app_sure),
+        forApp = true, shown = { it.app?.key in it.used },
     ),
     Setting(
         Section.TEXT, R.string.set_own_color,
@@ -176,7 +226,7 @@ val allSettings: List<Setting> = listOf(
         Control.Slider(base(LINE, { lineHeight }) { copy(lineHeight = it) }, 0.05f, R.string.unit_times) { Limits.lineHeight },
         more = true,
         // Rows are at least this high so that they can be tapped
-        note = { now -> R.string.set_line_note.takeIf { with(now.density) { (now.drawn.sp * now.drawn.lineHeight).sp.toDp() <= 48.dp } } },
+        note = { now -> R.string.set_line_note.takeIf { with(now.density) { ((if (now.app == null) now.drawn.byUsage?.max else null) ?: now.sp).times(now.drawn.lineHeight).sp.toDp() <= 48.dp } } },
         shown = { it.drawn.lineHeight != 0f },
     ),
     Setting(Section.TEXT, R.string.set_slanted, Control.Toggle(base(SLANTED, { slanted }) { copy(slanted = it) }), more = true),
@@ -244,6 +294,11 @@ private fun <T> base(part: Part, get: Drawn.() -> T, set: Style.(T) -> Style) =
 
 private fun <T> shadow(get: Shadow.() -> T, set: Shadow.(T) -> Shadow) =
     base(SHADOW, { shadow.get() }) { value: T -> copy(shadow = (shadow ?: Shadow()).set(value)) }
+
+private fun <T> usage(get: Size.ByUsage.() -> T, set: Size.ByUsage.(T) -> Size) =
+    base(SIZE, { (byUsage ?: Size.ByUsage()).get() }) { value: T -> sized { set(value) } }
+
+private fun growing(now: Situation) = now.drawn.byUsage != null
 
 private fun shadowOn(now: Situation) = now.drawn.shadow.on
 

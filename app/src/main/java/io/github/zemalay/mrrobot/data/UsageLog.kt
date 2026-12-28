@@ -13,6 +13,8 @@ fun UsageLog.launched(key: String, now: Long) = UsageLog(
     apps = apps + (key to apps[key].launched(now)),
 )
 
+val usageFormat = JsonFormat(UsageLog.serializer(), emptyList(), UsageLog::valid)
+
 fun UsageLog.valid() = copy(
     apps = apps.mapValues { (_, usage) ->
         usage.copy(

@@ -13,12 +13,13 @@ val targetAppId: String
     get() = checkNotNull(InstrumentationRegistry.getArguments().getString("targetAppId"))
 
 /** [settings] replaces what the measured build has stored. */
-fun MacrobenchmarkScope.openLauncher(settings: String? = null) {
+fun MacrobenchmarkScope.openLauncher(settings: String? = null, usage: String? = null) {
     startActivityAndWait(
         Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setClassName(packageName, "io.github.zemalay.mrrobot.ui.HomeActivity")
-            .putExtra("settings", settings),
+            .putExtra("settings", settings)
+            .putExtra("usage", usage),
     )
 }
 

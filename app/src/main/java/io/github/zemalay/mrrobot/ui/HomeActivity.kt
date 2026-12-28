@@ -50,15 +50,19 @@ import io.github.zemalay.mrrobot.data.ImportedFont
 import io.github.zemalay.mrrobot.data.Look
 import io.github.zemalay.mrrobot.data.launched
 import io.github.zemalay.mrrobot.data.settingsFormat
+import io.github.zemalay.mrrobot.data.usageFormat
 import io.github.zemalay.mrrobot.data.Settings as Stored
 import io.github.zemalay.mrrobot.fonts.IMPORTED
 import io.github.zemalay.mrrobot.fonts.with
 import io.github.zemalay.mrrobot.fonts.withoutFont
+import io.github.zemalay.mrrobot.model.Size
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.newLook
+import io.github.zemalay.mrrobot.rules.byUsage
 import io.github.zemalay.mrrobot.rules.changed
 import io.github.zemalay.mrrobot.rules.drawn
 import io.github.zemalay.mrrobot.rules.over
+import io.github.zemalay.mrrobot.rules.sizes
 import io.github.zemalay.mrrobot.rules.styled
 import io.github.zemalay.mrrobot.ui.settings.FontActions
 import io.github.zemalay.mrrobot.ui.settings.Ink
@@ -86,6 +90,7 @@ class HomeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (BuildConfig.PAD_ENTRIES > 0) { // measured builds only; removed from the release build
             intent.getStringExtra("settings")?.let(settingsFormat::read)?.let { wanted -> app.settings.edit { wanted } }
+            intent.getStringExtra("usage")?.let(usageFormat::read)?.let { wanted -> app.usage.edit { wanted } }
         }
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
@@ -95,15 +100,19 @@ class HomeActivity : ComponentActivity() {
             val settings by app.settings.state.collectAsStateWithLifecycle()
             val saved = settings ?: return@setContent
             val wanted = layers.shown(saved)
-            val page = page(wanted, hasNames = entries != null) ?: return@setContent
+            val used = apps.used
+            val page = page(wanted, hasNames = entries != null && (used != null || wanted.look.base.size !is Size.ByUsage)) ?: return@setContent
             val look = page.look
+            // Null until the use is known: names that grow later would move the others
+            val sizes = remember(page, used) { if (page.look.base.size is Size.ByUsage) used?.let { sizes(page.look.base, page.apps, it) } else emptyMap() }
             LaunchedEffect(Unit) { tellSkipped(saved.fonts) }
             LaunchedEffect(look.colors.background, look.bars) { applyToWindow(look) }
             HomeScreen(
-                entries = entries,
+                entries = entries.takeIf { sizes != null },
                 look = look,
                 apps = page.apps,
                 fonts = page.fonts,
+                sizes = sizes.orEmpty(),
                 scroll = scroll,
                 showSetHome = !isHome,
                 covered = layers.top != Layer.None,
@@ -135,7 +144,7 @@ class HomeActivity : ComponentActivity() {
                     val phone = LocalConfiguration.current
                     val density = LocalDensity.current
                     val target = layers.target
-                    val own = layer.app?.entry?.let { OwnStyle(it.name, wanted.apps[it.key.encode()]?.style ?: Style()) }
+                    val own = layer.app?.entry?.let { OwnStyle(it.key.encode(), it.name, wanted.apps[it.key.encode()]?.style.asShown(wanted.look)) }
                     val seen = if (own == null) wanted.look else wanted.look.copy(base = own.style.over(wanted.look.base))
                     SettingsPanel(
                         layer = layer,
@@ -143,11 +152,13 @@ class HomeActivity : ComponentActivity() {
                         now = Situation(
                             seen, saved, newLook(phone), own, automaticWeight(phone),
                             app.fonts.ready[seen.base.drawn.font] ?: page.fonts.getValue(look.base.drawn.font), app.fonts, density,
+                            used = used.orEmpty(), sp = own?.let { sizes?.get(it.key) } ?: seen.base.drawn.sp,
                             samples = remember(entries) { entries.orEmpty().map { it.name }.distinct().take(3) },
                         ),
                         onChange = { change(target, it) }, // a field that is left as the panel closes still means this one
                         onApply = {
                             layers.draft?.let { style ->
+                                if (style.size is Size.ByUsage) app.settings.edit { it.copy(sizeOffered = true) }
                                 app.settings.edit { if (target != null) it.styled(target, style) else it.copy(look = it.look.copy(base = style)) }
                             }
                             layers.draft = null
@@ -156,7 +167,14 @@ class HomeActivity : ComponentActivity() {
                             layers.dropDrafts()
                             app.settings.edit { it.copy(look = newLook(phone), apps = emptyMap()) }
                         },
-                        onTask = ::start,
+                        onOffer = { accepted ->
+                            app.settings.edit { it.copy(sizeOffered = true) }
+                            if (accepted) {
+                                layers.open(Layer.Settings(Section.TEXT))
+                                change(null) { it.copy(base = it.base.byUsage(true)) }
+                            }
+                        },
+                        onTask = { start(it, target) },
                         onFont = fontActions,
                         onPresets = { edit -> app.settings.edit { it.copy(textPresets = edit(it.textPresets)) } },
                     )
@@ -252,7 +270,7 @@ class HomeActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        apps.setHomeVisible(false)
+        apps.setHomeVisible(false, recreated = isChangingConfigurations)
         app.settings.flush()
         app.usage.flush()
         lifecycleScope.launch { app.fonts.passed() } // an end while out of sight is not the font's fault
@@ -284,10 +302,15 @@ class HomeActivity : ComponentActivity() {
         app.settings.edit { it.copy(look = edit(it.look).copy(base = it.look.base)) }
     }
 
-    private fun start(task: Task) = try {
+    /** [target] is the app whose settings are open. */
+    private fun start(task: Task, target: String?) = try {
         when (task) {
             Task.PICK_WALLPAPER ->
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), getString(R.string.set_wallpaper)))
+            Task.FORGET_USE -> {
+                app.usage.edit { it.copy(apps = if (target != null) it.apps - target else emptyMap()) }
+                apps.rank()
+            }
         }
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(this, R.string.no_app_for_this, Toast.LENGTH_SHORT).show()
@@ -396,6 +419,10 @@ class HomeActivity : ComponentActivity() {
         }
     }
 }
+
+/** Ignoring use means nothing on a page with one size: there the app just follows the page. */
+private fun Style?.asShown(page: Look) =
+    this?.let { if (it.size == Size.NoUsage && page.base.size !is Size.ByUsage) it.copy(size = null) else it } ?: Style()
 
 private var toldSkipped = false // once per start of the app
 
