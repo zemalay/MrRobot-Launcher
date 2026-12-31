@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import io.github.zemalay.mrrobot.data.Profiles
 import io.github.zemalay.mrrobot.data.Settings
 import io.github.zemalay.mrrobot.data.UsageLog
 import io.github.zemalay.mrrobot.rules.Ranks
@@ -187,6 +188,15 @@ class AppRepository(
     private fun save(entries: List<Entry>) = saved.write(
         entries.map { SavedNames.Row((it.key as EntryKey.App).component, it.key.user, it.name, it.installedAt) },
     )
+
+    /** All that exist, paused ones too. */
+    fun profiles(): Profiles {
+        val main = Process.myUserHandle()
+        val others = launcherApps.profiles.filter { it != main }.mapNotNullTo(LinkedHashSet()) { profile ->
+            attempt { users.getSerialNumberForUser(profile) }
+        }
+        return Profiles(users.getSerialNumberForUser(main), others)
+    }
 
     /** Null when the main profile cannot be read: better to keep the current page than to empty it. */
     private fun load(): List<Entry>? {

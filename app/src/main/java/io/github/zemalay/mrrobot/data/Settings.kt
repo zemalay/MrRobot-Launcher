@@ -26,6 +26,7 @@ data class Settings(
     val pinned: List<String> = emptyList(), // in their order on the page
     val names: Map<String, String> = emptyMap(), // the user's own for apps, by EntryKey.encode(); also stay
     val picture: Picture? = null, // not part of the look, as it changes something outside the app
+    val backedUp: Long = 0, // when the last backup was made, in milliseconds since 1970
 )
 
 /** The picture that was set as wallpaper from here. [wallpaperId] is Android's number for it. */

@@ -30,11 +30,13 @@ import io.github.zemalay.mrrobot.rules.sized
 import io.github.zemalay.mrrobot.ui.Fonts
 import io.github.zemalay.mrrobot.ui.LoadedFont
 import io.github.zemalay.mrrobot.ui.argb
+import java.text.DateFormat
+import java.util.Date
 import kotlin.math.roundToInt
 
 /** With [drafted], changes are tried out first and then applied. */
 enum class Section(@StringRes val title: Int, val drafted: Boolean = false) {
-    TEXT(R.string.section_text, drafted = true), COLORS(R.string.section_colors),
+    LOOKS(R.string.section_looks), TEXT(R.string.section_text, drafted = true), COLORS(R.string.section_colors),
     LAYOUT(R.string.section_layout, drafted = true), APPS(R.string.section_apps), BARS(R.string.section_bars)
 }
 
@@ -64,6 +66,8 @@ class Situation(
     val sp: Float, // the size of the app's name, or of the names that do not grow
     val twoLines: Int, // names on the page that need them
     val blur: Int?, // of the wallpaper, in percent; null if it is not a picture chosen here
+    val undoTo: Long?, // the time from before the last restore
+    val busy: Boolean, val opening: Boolean, // with a backup; [opening] only reads it
 ) {
     val imported get() = saved.fonts
     val presets get() = saved.textPresets
@@ -73,7 +77,7 @@ class Situation(
 /** Without a [label] the value itself is shown. */
 class Option<T>(val value: T, @StringRes val label: Int?)
 
-enum class Task { PICK_PICTURE, FRAME_PICTURE, PICK_LIVE, FORGET_USE, ORIGINAL_NAMES }
+enum class Task { PICK_PICTURE, FRAME_PICTURE, PICK_LIVE, FORGET_USE, ORIGINAL_NAMES, SAVE_BACKUP, OPEN_BACKUP, UNDO_RESTORE }
 
 sealed interface Control {
     class Toggle(val prop: Prop<Boolean>) : Control
@@ -117,6 +121,7 @@ class Setting(
     val more: Boolean = false, // folded away until asked for
     val note: (Situation) -> Int? = { null }, // said only when it applies
     val count: Pair<Int, (Situation) -> Int>? = null, // a plural and its number, said when that is not 0
+    val time: (Situation) -> Pair<Int, String>? = { null }, // a text with a gap, and the time for it
     private val forApp: Boolean? = null, // null: for the page and for single apps
     private val shown: (Situation) -> Boolean = { true },
 ) {
@@ -138,6 +143,12 @@ private val SHADOW = Part({ it.shadow }) { it.copy(shadow = null) }
 
 private val textSizes = 10f..72f
 
+private val Situation.idle get() = !busy && !opening
+
+fun date(time: Long): String = DateFormat.getDateInstance().format(Date(time))
+
+private fun dateAndTime(time: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(time))
+
 const val DIM = 60 // percent, when the wallpaper is switched on
 
 /** The background color covers the wallpaper; how solid it is decides whether and how much of it shows. */
@@ -158,7 +169,21 @@ private fun pictureShows(now: Situation) = now.look.showsWallpaper && now.blur !
 
 /** Every setting, once. The panel, search and reset all work from this list. */
 val allSettings: List<Setting> = listOf(
-    Setting(Section.TEXT, R.string.set_preset, Control.Preset, R.string.set_preset_about, forApp = false),
+    Setting(Section.LOOKS, R.string.set_preset, Control.Preset, R.string.set_preset_about, forApp = false),
+    Setting(
+        Section.LOOKS, R.string.backup_save, Control.Action(Task.SAVE_BACKUP) { it.idle }, R.string.backup_save_about, forApp = false,
+        note = { R.string.backup_never.takeIf { _ -> it.saved.backedUp == 0L } },
+        time = { now -> now.saved.backedUp.takeIf { it > 0 }?.let { R.string.backup_last to date(it) } },
+    ),
+    Setting(
+        Section.LOOKS, R.string.backup_open, Control.Action(Task.OPEN_BACKUP) { it.idle }, R.string.backup_open_about, forApp = false,
+        note = { R.string.backup_reading.takeIf { _ -> it.opening } },
+    ),
+    Setting(
+        Section.LOOKS, R.string.restore_undo, Control.Action(Task.UNDO_RESTORE, R.string.restore_undo_sure) { it.idle }, forApp = false,
+        time = { now -> now.undoTo?.let { R.string.restore_undo_to to dateAndTime(it) } },
+        shown = { it.undoTo != null },
+    ),
     Setting(
         Section.TEXT, R.string.set_font, Control.FontId(base(FONT, { font }) { copy(font = it) }),
         note = { it.font.problem },

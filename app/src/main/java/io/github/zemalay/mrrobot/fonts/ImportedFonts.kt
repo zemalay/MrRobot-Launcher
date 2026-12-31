@@ -64,3 +64,38 @@ fun Settings.withoutFont(id: String): Settings {
         apps = apps.mapValues { (_, app) -> app.copy(style = app.style.without(instead = null)) }.filterValues { it != AppSettings() },
     )
 }
+
+/**
+ * [names] are the old and new names of files in our storage. A font from before version 0.4.0 is called like its
+ * file, so its id changes too, wherever it is used.
+ */
+fun Settings.withStored(names: Map<String, String>): Settings {
+    val ids = fonts.filter { it.files.isEmpty() && it.id in names }.associate { it.styleId to IMPORTED + names.getValue(it.id) }
+    fun Style.renamed() = copy(font = ids[font] ?: font)
+    return copy(
+        look = look.copy(base = look.base.renamed()),
+        fonts = fonts.map { font ->
+            if (font.files.isEmpty()) font.copy(id = names[font.id] ?: font.id)
+            else font.copy(files = font.files.map { it.copy(id = names[it.id] ?: it.id) })
+        },
+        favorites = favorites.mapTo(LinkedHashSet()) { ids[it] ?: it },
+        textPresets = textPresets.map { it.copy(style = it.style.renamed()) },
+        apps = apps.mapValues { (_, app) -> app.copy(style = app.style.renamed()) },
+    )
+}
+
+/**
+ * Adds [font], under a free id if its own is taken, unless one with the same files is there. [sums] gives the
+ * checksums of a font's files. Also returns what a style calls the font.
+ */
+fun List<ImportedFont>.adopt(font: ImportedFont, sums: (ImportedFont) -> Set<String>): Pair<List<ImportedFont>, String> {
+    val wanted = sums(font)
+    find { wanted.isNotEmpty() && sums(it) == wanted }?.let { return this to it.styleId }
+    val taken = mapTo(HashSet()) { it.id }
+    val id = if (font.id !in taken) font.id else generateSequence(1L) { it + 1 }.map(Long::toString).first { it !in taken }
+    return font.copy(id = id).let { this + it to it.styleId }
+}
+
+/** The checksums of its files, or nothing when one is gone. [checksum] reads a file by its name in our storage. */
+fun ImportedFont.sums(checksum: (String) -> String?): Set<String> =
+    stored.mapTo(HashSet()) { checksum(it) ?: return emptySet() }

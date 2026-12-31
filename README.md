@@ -36,6 +36,7 @@ Long press an empty spot, or a name and then "launcher settings". You can change
 - **Colors:** text, accent and background
 - **Wallpaper:** show your phone's wallpaper behind the names, live ones too, and dim it as much as you like. Or choose a picture, move, zoom and blur it, and the launcher sets it as the wallpaper of your home screen. A copy of that picture stays on the phone, without its place and camera data, until you change the wallpaper. Live wallpapers cannot be blurred
 - **System bars:** hide the status bar, the navigation bar or both
+- **Backup:** save your settings, names, counted openings and imported fonts to a ZIP file wherever you like, and restore all of it or only the look, also on another phone. The file is checked and its contents are shown first, and a restore can be undone for a week. The wallpaper picture is not part of it, and the file is not encrypted
 
 Every change shows at once on your own page and can be reset. Text changes are kept only when you tap "apply"; until then you can compare or cancel them.
 

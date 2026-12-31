@@ -35,8 +35,6 @@ import io.github.zemalay.mrrobot.data.UsageLog
 import io.github.zemalay.mrrobot.data.opened
 import io.github.zemalay.mrrobot.data.unopenedSince
 import io.github.zemalay.mrrobot.ui.settings.AppFilter.Show
-import java.text.DateFormat
-import java.util.Date
 
 /** What can be done with apps, by the keys of their names. It works at once, without a draft. */
 interface AppActions {
@@ -158,7 +156,6 @@ private fun AppItem(entry: Entry, hidden: Boolean, use: UsageLog, actions: AppAc
     if (hidden) ActionText("   " + stringResource(R.string.app_open), Modifier.widthIn(min = 48.dp), spoken = stringResource(R.string.app_open_what, name)) { actions.open(entry) }
 }
 
-private fun date(time: Long) = DateFormat.getDateInstance().format(Date(time))
 
 @Composable
 private fun ShowAll(enabled: Boolean, onShow: () -> Unit) {

@@ -10,6 +10,7 @@ import io.github.zemalay.mrrobot.data.UsageLog
 import io.github.zemalay.mrrobot.data.settingsFormat
 import io.github.zemalay.mrrobot.data.usageFormat
 import io.github.zemalay.mrrobot.rules.over
+import io.github.zemalay.mrrobot.ui.Backups
 import io.github.zemalay.mrrobot.ui.Fonts
 import io.github.zemalay.mrrobot.ui.Wallpaper
 import io.github.zemalay.mrrobot.ui.boldText
@@ -37,6 +38,9 @@ class MrRobotApp : Application() {
     lateinit var wallpaper: Wallpaper
         private set
 
+    lateinit var backups: Backups
+        private set
+
     override fun onCreate() {
         super.onCreate()
         val scope = MainScope()
@@ -44,6 +48,7 @@ class MrRobotApp : Application() {
         usage = JsonFile(File(noBackupFilesDir, "usage.json"), usageFormat, UsageLog(), scope)
         fonts = Fonts(this)
         wallpaper = Wallpaper(this, settings, scope)
+        backups = Backups(this, settings, usage, fonts, { apps }, scope)
         // Early and in the background: the page waits for its font
         scope.launch {
             val now = settings.state.filterNotNull().first()
