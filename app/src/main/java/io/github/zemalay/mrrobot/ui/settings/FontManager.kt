@@ -34,8 +34,6 @@ import io.github.zemalay.mrrobot.rules.drawn
 import io.github.zemalay.mrrobot.ui.Candidate
 import io.github.zemalay.mrrobot.ui.LoadedFont
 import io.github.zemalay.mrrobot.ui.exactWeights
-import java.text.DateFormat
-import java.util.Date
 
 interface FontActions {
     /** Asks for a file, for a new font or to take the place of [replaces]. */
@@ -97,7 +95,7 @@ fun FontDetails(font: ImportedFont, now: Situation, reading: Boolean, onChange: 
     if (font.files.isEmpty()) BasicText(stringResource(R.string.font_unknown), style = Ink.small)
     if (font.family.isNotEmpty() && font.family != font.name) BasicText(stringResource(R.string.font_family, font.family), style = Ink.small)
     font.files.sortedWith(compareBy({ it.italic }, { it.lightest })).forEach {
-        val date = DateFormat.getDateInstance().format(Date(it.added))
+        val date = date(it.added)
         BasicText(stringResource(R.string.font_file, describe(it), date), style = Ink.small)
     }
     font.files.mapNotNull { it.license }.distinct().forEach { BasicText(it, Modifier.padding(top = 8.dp), style = Ink.small) }

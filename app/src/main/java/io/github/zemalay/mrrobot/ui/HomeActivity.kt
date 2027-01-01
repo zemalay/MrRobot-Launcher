@@ -25,6 +25,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
@@ -99,6 +100,7 @@ import io.github.zemalay.mrrobot.ui.settings.SettingsPanel
 import io.github.zemalay.mrrobot.ui.settings.Situation
 import io.github.zemalay.mrrobot.ui.settings.Task
 import io.github.zemalay.mrrobot.ui.settings.withWallpaper
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -118,6 +120,10 @@ class HomeActivity : ComponentActivity() {
     private val pickPicture = registerForActivityResult(PickVisualMedia()) { it?.let(::readPicture) }
 
     private val pickFont = registerForActivityResult(OpenDocument()) { it?.let(::readFont) }
+
+    private val saveBackup = registerForActivityResult(CreateDocument("application/zip")) { it?.let(app.backups::save) }
+
+    private val openBackup = registerForActivityResult(OpenDocument()) { it?.let(::readBackup) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -151,7 +157,10 @@ class HomeActivity : ComponentActivity() {
             LaunchedEffect(Unit) { tellSkipped(saved.fonts) }
             val framing = layers.top is Layer.Framing
             LaunchedEffect(look.colors.background, look.bars, framing) { applyToWindow(look) }
-            LaunchedEffect(inSettings) { if (inSettings) app.wallpaper.refresh() else app.wallpaper.finish() }
+            LaunchedEffect(inSettings) {
+                if (inSettings) app.backups.refresh()
+                if (inSettings) app.wallpaper.refresh() else app.wallpaper.finish()
+            }
             HomeScreen(
                 entries = arranged?.names.takeIf { sizes != null },
                 pinned = arranged?.pinned ?: 0,
@@ -251,6 +260,7 @@ class HomeActivity : ComponentActivity() {
                             used = used.orEmpty(), installed = entries.orEmpty(), use = use ?: UsageLog(), sp = own?.let { sizes?.get(it.key) } ?: seen.base.drawn.sp,
                             twoLines = if (layers.characters) 0 else names.broken, // not of the letters shown instead
                             blur = app.wallpaper.current?.blur,
+                            undoTo = app.backups.undoTo, busy = app.backups.busy, opening = layers.opening != null,
                             samples = remember(arranged) { arranged?.names.orEmpty().map { it.name }.distinct().take(3) },
                         ),
                         onChange = { change(target, it) }, // a field that is left as the panel closes still means this one
@@ -278,6 +288,7 @@ class HomeActivity : ComponentActivity() {
                         onApp = appActions,
                         onBlur = app.wallpaper::blur,
                         onPresets = { edit -> app.settings.edit { it.copy(textPresets = edit(it.textPresets)) } },
+                        onRestore = ::restore,
                     )
                 }
             }
@@ -477,6 +488,9 @@ class HomeActivity : ComponentActivity() {
                 app.settings.edit { it.copy(names = emptyMap()) }
                 apps.rename()
             }
+            Task.SAVE_BACKUP -> saveBackup.launch("mrrobot-backup-${LocalDate.now()}.zip")
+            Task.OPEN_BACKUP -> openBackup.launch(arrayOf("*/*")) // file apps disagree about the type of ZIP files
+            Task.UNDO_RESTORE -> app.backups.undo(layers::dropDrafts)
         }
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(this, R.string.no_app_for_this, Toast.LENGTH_SHORT).show()
@@ -552,6 +566,23 @@ class HomeActivity : ComponentActivity() {
                 layers.reading = null
             }
         }
+    }
+
+    /** Goes on when the activity is recreated, as with fonts. */
+    private fun readBackup(uri: Uri) {
+        val (app, layers) = app to layers
+        layers.opening = layers.viewModelScope.launch {
+            try {
+                layers.offer(app.backups.open(uri))
+            } catch (e: Refusal) {
+                Toast.makeText(app, app.getString(e.why, e.of), Toast.LENGTH_LONG).show()
+                layers.opening = null
+            }
+        }
+    }
+
+    private fun restore(onlyLook: Boolean) {
+        layers.handOver()?.let { app.backups.restore(it, onlyLook, layers::dropDrafts) }
     }
 
     /** Goes on when the activity is recreated, as with fonts. */

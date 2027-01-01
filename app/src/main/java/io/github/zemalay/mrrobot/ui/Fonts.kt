@@ -40,12 +40,14 @@ import io.github.zemalay.mrrobot.fonts.italic
 import io.github.zemalay.mrrobot.fonts.readFont
 import io.github.zemalay.mrrobot.fonts.stored
 import io.github.zemalay.mrrobot.fonts.styleId
+import io.github.zemalay.mrrobot.fonts.sums
 import io.github.zemalay.mrrobot.fonts.upright
 import io.github.zemalay.mrrobot.model.Style
 import io.github.zemalay.mrrobot.rules.drawn
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.security.MessageDigest
@@ -287,15 +289,15 @@ class Fonts(private val context: Context) {
      * Null when the files are gone or Android does not accept them. Draws a sample in the weight closest to
      * [needed], or in all, so that a crash happens here and now.
      */
-    private fun imported(font: ImportedFont, needed: Int? = null): LoadedFont? {
+    private fun imported(font: ImportedFont, needed: Int? = null, from: File = folder): LoadedFont? {
         val upright = font.upright
         if (upright == null) { // imported before version 0.4.0: drawn as it was then
-            val file = File(folder, font.id)
+            val file = File(from, font.id)
             sample(Typeface.Builder(file).build() ?: return null)
             val own = FontFamily(Font(file))
             return LoadedFont(Weights.Steps(400, 700), marked = false) { _, _ -> own }
         }
-        if (font.stored.any { !File(folder, it).exists() }) return null
+        if (font.stored.any { !File(from, it).exists() }) return null
         fun load(cut: Cut, italic: LoadedFont?): LoadedFont {
             val all = cut.weights
             val files = if (all is Weights.Steps) all.all.associateWith(cut::fileFor) else mapOf(0 to cut.fileFor(0))
@@ -304,13 +306,12 @@ class Fonts(private val context: Context) {
                 all is Weights.Steps -> all.all
                 else -> listOf(all.nearest(400))
             }
-            return loaded(all, all.nearest(400), font.files.any { it.ligatures }, italic, files.mapValues { stored(it.value) }, samples)
+            return loaded(all, all.nearest(400), font.files.any { it.ligatures }, italic, files.mapValues { source(File(from, it.value.id)) }, samples)
         }
         return load(upright, font.italic?.let { load(it, null) })
     }
 
-    private fun stored(font: ImportedFile) = object : Source {
-        val file = File(folder, font.id)
+    private fun source(file: File) = object : Source {
         override fun data(): ByteBuffer = FileInputStream(file).use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, file.length()) }
         override fun builder() = Typeface.Builder(file)
     }
@@ -371,22 +372,15 @@ class Fonts(private val context: Context) {
         try {
             val checksum = copy(uri, copy)
             copied = true
-            val facts = when (val reading = FileInputStream(copy).use { readFont(it.channel.map(FileChannel.MapMode.READ_ONLY, 0, copy.length())) }) {
-                is FontReading.Good -> reading.facts
-                FontReading.NotAFont -> throw Refusal(R.string.font_not_a_font)
-                FontReading.Broken -> throw Refusal(R.string.font_broken)
-                FontReading.NoLetters -> throw Refusal(R.string.font_no_letters)
-            }
+            val facts = factsOf(copy)
             imported.find { font ->
                 // A file that is gone can be brought back this way
                 if (font.files.isNotEmpty()) font.files.any { it.checksum == checksum && File(folder, it.id).exists() }
                 else font.id != replaces && checksumOf(File(folder, font.id)) == checksum // or its weights stay unknown
             }?.let { throw Refusal(R.string.font_known, it.name) }
-            val file = ImportedFile(
-                copy.name, checksum, facts.weights.first, facts.weights.last, facts.italic, facts.ligatures, facts.license?.take(300), now,
-            )
+            val file = facts.asFile(copy.name, checksum, now)
             val name = facts.family.ifEmpty { nameOf(uri) }.take(Limits.NAME)
-            val font = imported(ImportedFont(copy.name, name, facts.family, listOf(file))) ?: throw Refusal(R.string.font_unusable)
+            val font = drawn(copy, file) ?: throw Refusal(R.string.font_unusable)
             ensureActive()
             Candidate(facts, name, file, font, replaces, copy)
         } catch (e: Exception) { // files come from any app, which may fail in any way
@@ -398,6 +392,49 @@ class Fonts(private val context: Context) {
             }
         }
     }
+
+    private fun factsOf(file: File) =
+        when (val reading = FileInputStream(file).use { readFont(it.channel.map(FileChannel.MapMode.READ_ONLY, 0, file.length())) }) {
+            is FontReading.Good -> reading.facts
+            FontReading.NotAFont -> throw Refusal(R.string.font_not_a_font)
+            FontReading.Broken -> throw Refusal(R.string.font_broken)
+            FontReading.NoLetters -> throw Refusal(R.string.font_no_letters)
+        }
+
+    private fun FontFacts.asFile(id: String, checksum: String, added: Long) =
+        ImportedFile(id, checksum, weights.first, weights.last, italic, ligatures, license?.take(300), added)
+
+    /** The font of this one file, wherever it lies. Tries all its weights. Null when Android does not accept it. */
+    private fun drawn(file: File, facts: ImportedFile) = imported(ImportedFont(facts.id, "", files = listOf(facts)), from = file.parentFile!!)
+
+    /** Whether [import] would accept this file, wherever it lies. */
+    suspend fun accepts(file: File) = withContext(Dispatchers.IO) {
+        try {
+            drawn(file, factsOf(file).asFile(file.name, "", 0)) != null
+        } catch (e: Exception) { // Android's font classes throw several
+            Log.w("MrRobot", "Font not usable", e)
+            false
+        }
+    }
+
+    /**
+     * Copies a font file into our storage and returns its name there: [id], or a free one if that belongs to another
+     * file or is in [avoid].
+     */
+    suspend fun take(file: File, id: String, avoid: Set<String> = emptySet()): String = withContext(Dispatchers.IO) {
+        folder.mkdirs()
+        val same = File(folder, id)
+        if (id !in avoid && checksumOf(same) == checksumOf(file)) return@withContext id
+        val name = if (id !in avoid && !same.exists()) id
+        else generateSequence(System.currentTimeMillis()) { it + 1 }.map(Long::toString).first { it !in avoid && !File(folder, it).exists() }
+        file.copyTo(File(folder, name)).name
+    }
+
+    /** Null when the file is gone. */
+    fun stored(id: String): InputStream? = File(folder, id).takeIf { it.exists() }?.inputStream()
+
+    /** The checksums of its files. Reads them all. */
+    fun sums(font: ImportedFont) = font.sums { checksumOf(File(folder, it)) }
 
     private fun CoroutineScope.copy(from: Uri, to: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -426,9 +463,20 @@ class Fonts(private val context: Context) {
 
     /** Reads font [id] anew after its files changed. */
     suspend fun renew(id: String) {
-        withContext(Dispatchers.IO) { guard.forgive(id) }
-        ready.remove(IMPORTED + id)
-        listed.remove(IMPORTED + id)
+        forgive(listOf(id))
+        forget(listOf(id))
+    }
+
+    /** Fonts that crashed the app get another try. */
+    suspend fun forgive(ids: Collection<String>) = withContext(Dispatchers.IO) { ids.forEach(guard::forgive) }
+
+    /**
+     * They are read anew when next needed. If the settings change too, that has to happen at the same moment, on the
+     * main thread: a page that already waits for a font would not ask for it a second time.
+     */
+    fun forget(ids: Collection<String>) = ids.forEach {
+        ready.remove(IMPORTED + it)
+        listed.remove(IMPORTED + it)
     }
 
     /** Deletes the files that are in no font any more. Only once that is stored: the next start may need them. */

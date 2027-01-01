@@ -31,6 +31,60 @@
     <string name="reset_what">reset %1$s</string>
     <string name="reset_everything">reset everything</string>
     <string name="reset_everything_sure">tap again to reset everything, also single and pinned apps; hidden apps, your names for apps, presets, fonts and counted openings stay</string>
+    <string name="section_looks">looks &amp; backup</string>
+    <string name="backup_save">save backup…</string>
+    <string name="backup_save_about">holds your settings, names, counted openings and imported fonts, but not the wallpaper picture. It is not encrypted</string>
+    <string name="backup_last">last saved %1$s</string>
+    <string name="backup_never">never saved</string>
+    <string name="backup_saved">Backup saved</string>
+    <string name="backup_saved_without">Backup saved, without the missing files of %1$s</string>
+    <string name="backup_not_saved">Can\'t save the backup there</string>
+    <string name="backup_open">restore backup…</string>
+    <string name="backup_open_about">shows what is in the file first</string>
+    <string name="backup_foreign">This is not a MrRobot backup</string>
+    <string name="backup_damaged">This backup is damaged</string>
+    <string name="backup_newer">This backup is from a newer version. Update the launcher first</string>
+    <string name="backup_too_large">This backup is too large</string>
+    <string name="backup_reading">reading the backup…</string>
+    <string name="restore">restore backup</string>
+    <string name="restore_made">made on %1$s, with version %2$s</string>
+    <plurals name="restore_own_look">
+        <item quantity="one">%d app with its own look</item>
+        <item quantity="other">%d apps with their own look</item>
+    </plurals>
+    <string name="restore_pinned">%d pinned</string>
+    <string name="restore_hidden">%d hidden</string>
+    <string name="restore_renamed">%d renamed</string>
+    <plurals name="restore_presets">
+        <item quantity="one">%d preset</item>
+        <item quantity="other">%d presets</item>
+    </plurals>
+    <plurals name="restore_fonts">
+        <item quantity="one">%d imported font</item>
+        <item quantity="other">%d imported fonts</item>
+    </plurals>
+    <plurals name="restore_waiting">
+        <item quantity="one">%d of these apps is not installed here; its settings wait for it</item>
+        <item quantity="other">%d of these apps are not installed here; their settings wait for them</item>
+    </plurals>
+    <plurals name="restore_left_out">
+        <item quantity="one">settings of %d second copy are left out: set that app up first, then restore again</item>
+        <item quantity="other">settings of %d second copies are left out: set those apps up first, then restore again</item>
+    </plurals>
+    <string name="restore_bad_font">%1$s cannot be restored; the phone\'s font takes its place</string>
+    <string name="restore_all">restore everything</string>
+    <string name="restore_all_about">replaces all settings here</string>
+    <string name="restore_all_sure">tap again to replace all settings here</string>
+    <string name="restore_look">restore only the look</string>
+    <string name="restore_look_about">text, colors, layout and bars</string>
+    <string name="restored">Restored</string>
+    <string name="restore_failed">Can\'t store this; nothing was changed</string>
+    <string name="restore_unsure">The phone may be full. Free some space, then tap \"undo restore\"</string>
+    <string name="restore_no_room">Can\'t keep a copy to undo with, so nothing was restored</string>
+    <string name="restore_undo">undo restore</string>
+    <string name="restore_undo_to">back to %1$s</string>
+    <string name="restore_undo_sure">tap again to undo; what you changed and opened since then is lost</string>
+    <string name="restore_undone">Everything is as before the restore</string>
     <string name="section_text">text</string>
     <string name="unsaved">not applied yet</string>
     <string name="apply">apply</string>

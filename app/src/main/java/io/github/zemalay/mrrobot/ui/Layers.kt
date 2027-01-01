@@ -117,6 +117,21 @@ class Layers : ViewModel() {
         candidate = font
     }
 
+    var opening by mutableStateOf<Job?>(null) // a backup is being read
+
+    /** The backup to restore or not. */
+    var offer by mutableStateOf<Offer?>(null)
+        private set
+
+    fun offer(backup: Offer) {
+        opening = null
+        open(Layer.Settings(Section.LOOKS, from = Layer.Return(Task.OPEN_BACKUP, 0)))
+        offer = backup
+    }
+
+    /** It is being restored, which needs its files and then deletes them. */
+    fun handOver() = offer.also { offer = null }
+
     fun frame(picture: Bitmap, crop: Crop, isNew: Boolean) {
         picking = null
         this.crop = crop
@@ -132,6 +147,8 @@ class Layers : ViewModel() {
     fun discard() {
         candidate?.discard()
         candidate = null
+        offer?.discard()
+        offer = null
     }
 
     override fun onCleared() = discard()
@@ -157,7 +174,7 @@ class Layers : ViewModel() {
         val now = top
         when {
             folded -> folded = false
-            candidate != null -> discard()
+            candidate != null || offer != null -> discard()
             now is Layer.Rename -> top = now.menu
             now is Layer.Framing ->
                 top = Layer.Settings(Section.COLORS, from = Layer.Return(if (now.isNew) Task.PICK_PICTURE else Task.FRAME_PICTURE, leftAt))
@@ -186,6 +203,8 @@ class Layers : ViewModel() {
         reading = null
         picking?.cancel()
         picking = null
+        opening?.cancel()
+        opening = null
         discard()
         top = Layer.None
         typed.clearText()

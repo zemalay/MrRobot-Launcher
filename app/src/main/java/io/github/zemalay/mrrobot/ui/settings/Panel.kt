@@ -209,11 +209,13 @@ fun SettingsPanel(
     onApp: AppActions,
     onBlur: (Int) -> Unit,
     onPresets: EditPresets,
+    onRestore: (onlyLook: Boolean) -> Unit,
 ) {
     val preset = (now.presets + builtInPresets).find { it.id == layer.preset }
     val inspected = now.imported.find { it.id == layer.font }
     val name = when {
         layers.candidate != null -> stringResource(R.string.font_new)
+        layers.offer != null -> stringResource(R.string.restore)
         inspected != null -> inspected.name
         preset != null -> preset.name
         layer.open == R.string.set_font || layer.open == R.string.set_preset || layer.open == R.string.set_hidden ->
@@ -224,10 +226,14 @@ fun SettingsPanel(
     val unsaved = layers.draft != null
     Panel(name) {
         val candidate = layers.candidate
-        val bar = candidate == null && (layer.section?.drafted == true || unsaved)
+        val offer = layers.offer
+        val bar = candidate == null && offer == null && (layer.section?.drafted == true || unsaved)
         if (candidate != null) {
             Title(name)
             Scrolling(candidate) { NewFont(candidate, now, onAdd = { onFont.add(candidate) }, onCancel = layers::discard) }
+        } else if (offer != null) {
+            Title(name)
+            Scrolling(offer) { RestoreScreen(offer, onAll = { onRestore(false) }, onLook = { onRestore(true) }, onCancel = layers::discard) }
         } else if (layers.folded && bar) {
             Unit
         } else if (inspected != null) {
@@ -400,6 +406,9 @@ private fun ColumnScope.Scrolling(id: Any?, start: Int = 0, onLeave: (Int) -> Un
 @Composable
 private fun SectionRow(section: Section, now: Situation, onOpen: () -> Unit) {
     val summary = when (section) {
+        Section.LOOKS -> listOf(
+            presetName(now), if (now.saved.backedUp == 0L) stringResource(R.string.backup_never) else stringResource(R.string.backup_last, date(now.saved.backedUp)),
+        ).joinToString()
         Section.TEXT -> "${fontName(now.drawn.font, now.imported)}, ${sizeText(now.drawn)}"
         Section.COLORS -> now.look.colors.run {
             "${hexOf(text)}, ${hexOf(accent)}, ${if (now.look.showsWallpaper) stringResource(R.string.set_wallpaper) else hexOf(background)}"
@@ -515,6 +524,7 @@ private fun SettingRow(
         }
         setting.about?.let { BasicText(stringResource(it), style = Ink.small) }
         setting.note(now)?.let { BasicText(stringResource(it), style = Ink.small) }
+        setting.time(now)?.let { (text, time) -> BasicText(stringResource(text, time), style = Ink.small) }
         setting.count?.let { (text, number) -> number(now).takeIf { it > 0 }?.let { BasicText(pluralStringResource(text, it, it), style = Ink.small) } }
         val color = when (setting.title) {
             R.string.set_text_color -> now.look.colors.text
