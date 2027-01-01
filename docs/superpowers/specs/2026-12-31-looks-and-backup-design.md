@@ -1,6 +1,6 @@
 # Backup and full looks: design
 
-Status: **approved by Geovannio on 2026-12-31, with B1 to B9 as recommended.** Backup is built for 0.16.0 and checked on a Galaxy A55 on 2027-01-01, except for turning the phone, largest text, TalkBack, a full disk and cold start; full looks follow in 0.17.0.
+Status: **approved by Geovannio on 2026-12-31, with B1 to B9 as recommended.** Backup is built for 0.16.0 and checked on a Galaxy A55 on 2027-01-01, including turning the phone, largest text and TalkBack; not checked: the spoken words, a full disk and cold start; full looks follow in 0.17.0.
 
 **Why:** Android's backup is off for this app, so a lost or new phone means setting up every name, pin, font and color again. And a look cannot be kept whole: presets hold text settings only, so colors, layout and bars have to be set by hand each time.
 
